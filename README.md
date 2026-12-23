@@ -60,13 +60,32 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 测试里包含真实环境 OCR 用例：若系统缺少简体中文 OCR 语言包，该用例会打印提示并跳过；其余计算和存储测试照常执行。
 
-### 打包
+### 打包安装程序
 
 ```powershell
 npm run tauri build
 ```
 
 默认配置生成 NSIS 安装包（简体中文，按当前用户安装），输出在 `src-tauri/target/release/bundle/nsis/`。
+
+### 便携 ZIP 与 GitHub Release
+
+先完成安装包构建（或 `scripts\build.ps1 -NoBundle` 只构建 release exe），再运行：
+
+```powershell
+.\scripts\package_portable.ps1
+```
+
+它会生成 `release-artifacts/mhxy-growth-ledger_0.1.0_windows-x64-portable.zip`：解压后即可运行 exe，里面带有 `WebView2Loader.dll` 与中文 `README.txt`。同时生成 `.sha256` 校验文件。`release-artifacts/` 不提交到 Git，是一次性的发布产物。
+
+仓库带有 [`.github/workflows/release.yml`](.github/workflows/release.yml)：只要仓库已有 GitHub 远程仓库，推送一个与 `package.json` 版本一致的版本标签，就会在 GitHub 的 Windows runner 上重新构建安装程序、便携 ZIP 和校验文件，并发布到 GitHub Release：
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+也可以在该仓库的 **Actions → Release Windows build → Run workflow** 里手动输入 `v0.1.0` 触发。工作流只使用 GitHub 自动提供的 `GITHUB_TOKEN`（需要 `contents: write`，文件里已声明），不需要把个人令牌存进仓库。发布新版本前，请同时修改 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 的版本号，否则工作流会因为标签与程序版本不一致而停止。
 
 如果使用 GNU 版 Rust 工具链，需要让 Cargo 找到 `gcc`、`dlltool`、`as`、`windres`。可把 MinGW 的 `bin` 放到 `PATH` 最前面，并设置：
 
@@ -213,6 +232,8 @@ Windows 上数据保存在：
 ├─ fixtures/screenshots/        用户提供的三张原始截图
 ├─ scripts/                     官方数据抓取、快照与生成脚本
 ├─ docs/screenshot.png          应用实机截图
+├─ docs/portable-readme.txt    便携 ZIP 内的中文使用说明
+├─ .github/workflows/release.yml 标签触发的 GitHub Release 发布
 └─ README.md
 ```
 

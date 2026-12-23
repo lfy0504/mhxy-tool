@@ -11,3 +11,7 @@ src-tauri/gen/
 *.log
 .DS_Store
 Thumbs.db
+
+# Locally generated release assets (the workflow rebuilds them on CI)
+release-artifacts/
+release-assets/
