@@ -4,8 +4,8 @@
 启动
 ----
 1. 先把整个压缩包解压到一个文件夹，不要只从压缩包里拖出 exe。
-2. 双击 mhxy-growth-ledger.exe 启动；同目录的 WebView2Loader.dll 和
-   README.txt 请一起保留。
+2. 双击 mhxy-growth-ledger.exe 启动。如果解压目录里有 WebView2Loader.dll，
+   请把它和 exe 放在一起，不要单独移走。
 3. 需要 Windows 10/11 x64、Microsoft Edge WebView2 Runtime，以及
    Windows 的简体中文 OCR 语言能力。
 
