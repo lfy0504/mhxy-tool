@@ -78,7 +78,7 @@ npm run tauri build
 
 它会生成 `release-artifacts/mhxy-growth-ledger_0.1.0_windows-x64-portable.zip`：解压后即可运行 exe，里面带有 `WebView2Loader.dll` 与中文 `README.txt`。同时生成 `.sha256` 校验文件。`release-artifacts/` 不提交到 Git，是一次性的发布产物。
 
-仓库带有 [`.github/workflows/release.yml`](.github/workflows/release.yml)：只要仓库已有 GitHub 远程仓库，推送一个与 `package.json` 版本一致的版本标签，就会在 GitHub 的 Windows runner 上重新构建安装程序、便携 ZIP 和校验文件，并发布到 GitHub Release：
+仓库带有 [`.github/workflows/release.yml`](.github/workflows/release.yml)：只要仓库已有 GitHub 远程仓库，推送一个与 `package.json` 版本一致的版本标签，就会在 GitHub 的 Windows runner 上重新构建安装程序、便携 ZIP 和校验文件，并发布到 GitHub Release。发布资产统一使用 ASCII 文件名：`mhxy-growth-ledger_<版本>_windows-x64-portable.zip`、同名 `.sha256` 和 `mhxy-growth-ledger_<版本>_windows-x64-setup.exe`。
 
 ```powershell
 git tag v0.1.0
