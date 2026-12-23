@@ -76,16 +76,16 @@ npm run tauri build
 .\scripts\package_portable.ps1
 ```
 
-它会生成 `release-artifacts/mhxy-growth-ledger_0.1.0_windows-x64-portable.zip`：解压后即可运行 exe，里面带有中文 `README.txt`；如果构建产物需要 `WebView2Loader.dll`（例如本机 GNU 工具链），也会一并打包。同时生成 `.sha256` 校验文件。`release-artifacts/` 不提交到 Git，是一次性的发布产物。
+它会生成 `release-artifacts/mhxy-growth-ledger_0.1.1_windows-x64-portable.zip`：解压后即可运行 exe，里面带有中文 `README.txt`；如果构建产物需要 `WebView2Loader.dll`（例如本机 GNU 工具链），也会一并打包。同时生成 `.sha256` 校验文件。`release-artifacts/` 不提交到 Git，是一次性的发布产物。
 
 仓库带有 [`.github/workflows/release.yml`](.github/workflows/release.yml)：只要仓库已有 GitHub 远程仓库，推送一个与 `package.json` 版本一致的版本标签，就会在 GitHub 的 Windows runner 上重新构建安装程序、便携 ZIP 和校验文件，并发布到 GitHub Release。发布资产统一使用 ASCII 文件名：`mhxy-growth-ledger_<版本>_windows-x64-portable.zip`、同名 `.sha256` 和 `mhxy-growth-ledger_<版本>_windows-x64-setup.exe`。
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
-也可以在该仓库的 **Actions → Release Windows build → Run workflow** 里手动输入 `v0.1.0` 触发。工作流只使用 GitHub 自动提供的 `GITHUB_TOKEN`（需要 `contents: write`，文件里已声明），不需要把个人令牌存进仓库。发布新版本前，请同时修改 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 的版本号，否则工作流会因为标签与程序版本不一致而停止。
+也可以在该仓库的 **Actions → Release Windows build → Run workflow** 里手动输入 `v0.1.1` 触发。工作流只使用 GitHub 自动提供的 `GITHUB_TOKEN`（需要 `contents: write`，文件里已声明），不需要把个人令牌存进仓库。发布新版本前，请同时修改 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 的版本号，否则工作流会因为标签与程序版本不一致而停止。
 
 如果使用 GNU 版 Rust 工具链，需要让 Cargo 找到 `gcc`、`dlltool`、`as`、`windres`。可把 MinGW 的 `bin` 放到 `PATH` 最前面，并设置：
 
