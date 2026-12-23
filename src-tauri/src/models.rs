@@ -154,6 +154,17 @@ impl Default for AppData {
 #[serde(rename_all = "camelCase")]
 pub struct SkillPlan {
     pub slot: u8,
+    /// Skill name from the sect profile (fallback: "技能 N").
+    pub name: String,
+    /// Frontend asset key for the real in-game skill icon; `None` for unknown sects.
+    pub icon_key: Option<String>,
+    /// 1 = upgrade first. The main skill is always priority 1 for a known sect profile.
+    pub priority: u8,
+    pub is_main: bool,
+    /// Short role label such as 核心输出 / 命中 / 防御.
+    pub focus: String,
+    /// One-line explanation from the guide/profile.
+    pub effect: String,
     pub current_level: u32,
     pub effective_target: u32,
     pub levels_gained: u32,
@@ -168,6 +179,9 @@ pub struct UpgradePlan {
     pub current_level: u32,
     pub skill_target: u32,
     pub skill_target_auto: bool,
+    /// Final target of the main skill. It is raised to at least the highest current
+    /// non-main skill, because other skills may never be higher than the main skill.
+    pub main_skill_target: Option<u32>,
     pub character_exp_needed: u64,
     pub skill_exp_needed: u64,
     pub total_exp_needed: u64,

@@ -7,6 +7,7 @@ import { DeleteCharacterDialog, EditCharacterDialog } from "./components/Dialogs
 import { PlaceholderPage } from "./components/PlaceholderPage";
 import { Sidebar } from "./components/Sidebar";
 import { defaultTargetLevel } from "./lib/format";
+import { getSkillCatalog } from "./skillCatalog";
 import type {
   AppData,
   Character,
@@ -312,7 +313,13 @@ export default function App() {
             ...skill,
             level: levels.get(skill.slot) ?? skill.level,
           }));
-          detail = `7 项技能等级：${next.skills.map((skill) => skill.level).join(" / ")}`;
+          const topSkills = getSkillCatalog(next.sect)
+            .slice(0, 3)
+            .map(
+              (meta) =>
+                `${meta.name} ${next.skills.find((skill) => skill.slot === meta.slot)?.level ?? 0}`,
+            );
+          detail = `7 项技能已按攻略顺序填入（${topSkills.join(" · ")} …）`;
         } else {
           next.reserve = result.reserve;
           next.cash = result.cash;

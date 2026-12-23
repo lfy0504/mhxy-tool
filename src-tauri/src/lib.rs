@@ -2,6 +2,7 @@ mod calculator;
 mod game_data;
 mod models;
 mod ocr;
+mod skills;
 mod storage;
 
 use std::io;

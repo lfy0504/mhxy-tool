@@ -3,6 +3,7 @@ use crate::game_data::{
     SKILL_SLOT_COUNT,
 };
 use crate::models::{Character, SkillPlan, SkillTargetMode, UpgradePlan};
+use crate::skills::definitions_for_sect;
 
 /// Build a complete, side-effect-free upgrade plan from the numbers currently held for a character.
 ///
@@ -54,11 +55,36 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
         .iter()
         .sum();
 
+    let definitions = definitions_for_sect(&character.sect);
+    let highest_current_level = character
+        .skills
+        .iter()
+        .map(|skill| skill.level)
+        .max()
+        .unwrap_or(0);
+    let has_main_skill = definitions.iter().any(|definition| definition.is_main);
+    // 其他技能不能高于主技能。若截图/手填数据里已有技能超过主技能，先把主技能补到那个等级；
+    // 同时主技能本身的目标也不能低于最高当前技能。
+    let main_skill_target = has_main_skill.then(|| skill_target.max(highest_current_level));
+
     let mut skills: Vec<SkillPlan> = character
         .skills
         .iter()
         .map(|skill| {
-            let effective_target = skill.level.max(skill_target);
+            let definition = definitions
+                .iter()
+                .find(|definition| definition.slot == skill.slot);
+            let is_main = definition.is_some_and(|definition| definition.is_main);
+            let effective_target = if is_main {
+                main_skill_target.unwrap_or(skill_target)
+            } else {
+                // 有主技能时，任何其他技能的最终目标都被主技能压住；没有门派档案时按通用规则。
+                skill
+                    .level
+                    .max(skill_target)
+                    .min(main_skill_target.unwrap_or(MAX_SKILL_LEVEL))
+            }
+            .max(skill.level);
             let mut exp_needed = 0u64;
             let mut reserve_needed = 0u64;
             for level in skill.level..effective_target {
@@ -68,6 +94,22 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
             }
             SkillPlan {
                 slot: skill.slot,
+                name: definition
+                    .map(|definition| definition.name.clone())
+                    .unwrap_or_else(|| format!("技能 {}", skill.slot)),
+                icon_key: definition
+                    .and_then(|definition| definition.icon_key)
+                    .map(str::to_string),
+                priority: definition
+                    .map(|definition| definition.priority)
+                    .unwrap_or(skill.slot),
+                is_main,
+                focus: definition
+                    .map(|definition| definition.focus.to_string())
+                    .unwrap_or_else(|| "通用".to_string()),
+                effect: definition
+                    .map(|definition| definition.effect.to_string())
+                    .unwrap_or_else(|| "该门派的技能档案尚未内置".to_string()),
                 current_level: skill.level,
                 effective_target,
                 levels_gained: effective_target - skill.level,
@@ -76,7 +118,8 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
             }
         })
         .collect();
-    skills.sort_by_key(|skill| skill.slot);
+    // Rendered in guide order: main skill first, then the remaining priorities.
+    skills.sort_by_key(|skill| (skill.priority, skill.slot));
 
     let skill_exp_needed: u64 = skills.iter().map(|skill| skill.exp_needed).sum();
     let skill_reserve_needed: u64 = skills.iter().map(|skill| skill.reserve_needed).sum();
@@ -91,6 +134,7 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
         current_level: character.level,
         skill_target,
         skill_target_auto: character.target_skill_mode == SkillTargetMode::Auto,
+        main_skill_target,
         character_exp_needed,
         skill_exp_needed,
         total_exp_needed,
@@ -152,7 +196,126 @@ mod tests {
             .iter()
             .map(|skill| skill.current_level)
             .collect();
-        assert_eq!(levels, vec![20, 30, 40, 65, 65, 40, 59]);
+        // Priority order: main, output, hit, defence, spirit, support, survival.
+        assert_eq!(levels, vec![65, 65, 59, 40, 40, 20, 30]);
+    }
+
+    #[test]
+    fn skills_are_sorted_by_guide_priority_with_main_first() {
+        let plan = calculate_plan(&sample()).unwrap();
+        let names: Vec<&str> = plan
+            .skills
+            .iter()
+            .map(|skill| skill.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "天地无极",
+                "气吞山河",
+                "法天象地",
+                "诛魔",
+                "啸傲",
+                "武神显圣",
+                "九转玄功",
+            ]
+        );
+        assert!(plan.skills[0].is_main);
+        assert_eq!(plan.skills[0].priority, 1);
+        assert_eq!(plan.skills[0].icon_key.as_deref(), Some("tiandi-wuji"));
+        assert_eq!(plan.skills[0].focus, "主技能");
+        assert_eq!(plan.main_skill_target, Some(79));
+        assert!(plan.skills.iter().skip(1).all(|skill| !skill.is_main));
+        assert_eq!(
+            plan.skills
+                .iter()
+                .map(|skill| skill.priority)
+                .collect::<Vec<_>>(),
+            vec![1, 2, 3, 4, 5, 6, 7]
+        );
+    }
+
+    #[test]
+    fn main_skill_catches_up_when_another_skill_is_higher() {
+        let mut character = sample();
+        character.target_level = 55; // auto skill target 65
+                                     // Deliberately make 九转玄功 (slot 2 / priority 7) 70, above the 65 main skill.
+        character
+            .skills
+            .iter_mut()
+            .find(|skill| skill.slot == 2)
+            .unwrap()
+            .level = 70;
+        let plan = calculate_plan(&character).unwrap();
+        let main = plan.skills.iter().find(|skill| skill.is_main).unwrap();
+        assert_eq!(plan.skill_target, 65);
+        assert_eq!(plan.main_skill_target, Some(70));
+        assert_eq!(main.name, "天地无极");
+        assert_eq!(main.current_level, 65);
+        assert_eq!(main.effective_target, 70);
+        assert_eq!(main.levels_gained, 5);
+        let expected_main_exp: u64 = SKILL_COST[65..70].iter().map(|step| step.exp).sum();
+        assert_eq!(main.exp_needed, expected_main_exp);
+        // The higher non-main skill is already at the target and never gets a downgrade.
+        let jiuzhuan = plan
+            .skills
+            .iter()
+            .find(|skill| skill.name == "九转玄功")
+            .unwrap();
+        assert_eq!(jiuzhuan.effective_target, 70);
+        assert_eq!(jiuzhuan.exp_needed, 0);
+        // Invariant: no other skill's final target is above the main skill's final target.
+        for skill in plan.skills.iter().filter(|skill| !skill.is_main) {
+            assert!(skill.effective_target <= main.effective_target);
+        }
+    }
+
+    #[test]
+    fn all_final_targets_respect_the_main_skill_cap() {
+        for target_level in [55, 69, 89, 129] {
+            for custom in [None, Some(50), Some(80), Some(150)] {
+                let mut character = sample();
+                character.target_level = target_level;
+                if let Some(custom_target) = custom {
+                    character.target_skill_mode = SkillTargetMode::Custom;
+                    character.custom_skill_target = custom_target;
+                }
+                let plan = calculate_plan(&character).unwrap();
+                let main = plan
+                    .skills
+                    .iter()
+                    .find(|skill| skill.is_main)
+                    .expect("Lingbo main skill");
+                assert!(main.effective_target >= main.current_level);
+                for skill in plan.skills.iter().filter(|skill| !skill.is_main) {
+                    assert!(
+                        skill.effective_target <= main.effective_target,
+                        "{} {} > main {}",
+                        skill.name,
+                        skill.effective_target,
+                        main.effective_target
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn unknown_sect_uses_neutral_skill_labels() {
+        let mut character = sample();
+        character.sect = "龙宫".into();
+        let plan = calculate_plan(&character).unwrap();
+        assert_eq!(plan.main_skill_target, None);
+        assert_eq!(
+            plan.skills
+                .iter()
+                .map(|skill| skill.name.as_str())
+                .collect::<Vec<_>>(),
+            vec![
+                "技能 1", "技能 2", "技能 3", "技能 4", "技能 5", "技能 6", "技能 7"
+            ]
+        );
+        assert!(plan.skills.iter().all(|skill| skill.icon_key.is_none()));
     }
 
     #[test]

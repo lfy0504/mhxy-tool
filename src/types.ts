@@ -32,6 +32,12 @@ export type AppData = {
 
 export type SkillPlan = {
   slot: number;
+  name: string;
+  iconKey: string | null;
+  priority: number;
+  isMain: boolean;
+  focus: string;
+  effect: string;
   currentLevel: number;
   effectiveTarget: number;
   levelsGained: number;
@@ -44,6 +50,7 @@ export type UpgradePlan = {
   currentLevel: number;
   skillTarget: number;
   skillTargetAuto: boolean;
+  mainSkillTarget: number | null;
   characterExpNeeded: number;
   skillExpNeeded: number;
   totalExpNeeded: number;

@@ -31,6 +31,7 @@ import {
   percent,
   skillTargetFor,
 } from "../lib/format";
+import { getSkillCatalog, skillIcons } from "../skillCatalog";
 import type {
   Character,
   OcrCardStatus,
@@ -369,6 +370,15 @@ function SkillsPanel({
 }) {
   const isAuto = active.targetSkillMode === "auto";
   const displayedTarget = plan?.skillTarget ?? skillTargetFor(active);
+  const skillCatalog = useMemo(() => getSkillCatalog(active.sect), [active.sect]);
+  const mainMeta = skillCatalog.find((skill) => skill.isMain) ?? null;
+  const mainCurrent = mainMeta
+    ? (active.skills.find((skill) => skill.slot === mainMeta.slot)?.level ?? 0)
+    : 0;
+  const mainTarget =
+    plan?.mainSkillTarget ?? (mainMeta ? Math.max(mainCurrent, displayedTarget) : null);
+  const mainNeedsCatchUp =
+    Boolean(mainMeta && planReady && mainTarget !== null && mainTarget > displayedTarget);
   const skillsBySlot = useMemo(
     () => new Map(plan?.skills.map((skill) => [skill.slot, skill]) ?? []),
     [plan],
@@ -422,7 +432,14 @@ function SkillsPanel({
 
       <div className="skills-toolbar">
         <p>
-          按截图从上到下、从左到右编号；目标技能等级
+          {mainMeta ? (
+            <>
+              按攻略优先级排列；<strong>{mainMeta.name}</strong> 是主技能，其他技能不能高于它。
+              目标技能等级
+            </>
+          ) : (
+            <>当前门派尚未内置图标与攻略，按截图读序显示；目标技能等级</>
+          )}
           {isAuto ? (
             <>
               <b>{displayedTarget}</b> 级 <span>（目标等级 + 10，封顶 150）</span>
@@ -448,38 +465,91 @@ function SkillsPanel({
         <span className="skills-edit-hint">数字可直接改</span>
       </div>
 
+      <div className="skill-order-strip" aria-label="攻略推荐升级顺序">
+        {skillCatalog.map((meta) => (
+          <span key={meta.slot} className={meta.isMain ? "is-main" : ""}>
+            <i>{meta.priority}</i>
+            {meta.name}
+          </span>
+        ))}
+      </div>
+
+      {mainMeta && mainTarget !== null && (
+        <div className={`skill-cap-note ${mainNeedsCatchUp ? "is-warning" : ""}`}>
+          <ShieldCheck size={14} />
+          <span>
+            主技能「{mainMeta.name}」最终 <b>{mainTarget}</b> 级，其他技能不会高于它。
+            {mainNeedsCatchUp
+              ? ` 为压住较高的其他技能，主技能需先补到 ${mainTarget} 级。`
+              : ""}
+          </span>
+        </div>
+      )}
+
       <div className="skills-grid">
-        {active.skills.map((skill) => {
-          const skillPlan = skillsBySlot.get(skill.slot);
+        {skillCatalog.map((meta) => {
+          const characterSkill = active.skills.find((skill) => skill.slot === meta.slot) ?? {
+            slot: meta.slot,
+            level: 0,
+          };
+          const skillPlan = skillsBySlot.get(meta.slot);
           const achieved = planReady && skillPlan && skillPlan.levelsGained === 0;
+          const iconSrc = meta.iconKey ? skillIcons[meta.iconKey] : undefined;
+          const fallbackTarget =
+            meta.isMain && mainTarget !== null ? mainTarget : displayedTarget;
           return (
             <div
-              key={skill.slot}
-              className={`skill-tile ${achieved ? "is-achieved" : ""}`}
-              title={`截图读序第 ${skill.slot} 项（从上到下、从左到右）`}
+              key={meta.slot}
+              className={`skill-tile ${meta.isMain ? "is-main" : ""} ${
+                achieved ? "is-achieved" : ""
+              }`}
+              title={`攻略优先级 ${meta.priority}｜${meta.name}：${meta.effect}`}
             >
-              <div className="skill-tile-head">
-                <span className="skill-rune">{String(skill.slot).padStart(2, "0")}</span>
-                <span>技能 {skill.slot}</span>
+              <div className="skill-tile-top">
+                <span className="skill-rank">{String(meta.priority).padStart(2, "0")}</span>
+                {meta.isMain ? (
+                  <span className="main-tag">主技能</span>
+                ) : (
+                  <span className="focus-tag">{meta.focus}</span>
+                )}
+              </div>
+              <div className="skill-identity">
+                {iconSrc ? (
+                  <img
+                    className="skill-icon"
+                    src={iconSrc}
+                    alt={`${meta.name}图标`}
+                    draggable={false}
+                  />
+                ) : (
+                  <span className="skill-icon-fallback">
+                    {String(meta.slot).padStart(2, "0")}
+                  </span>
+                )}
+                <div className="skill-name-wrap">
+                  <span className="skill-name">{meta.name}</span>
+                  {meta.isMain && <span className="skill-effect">{meta.effect}</span>}
+                </div>
               </div>
               <div className="skill-value-row">
                 <SkillField
-                  value={skill.level}
-                  onChange={(level) => updateSkill(skill.slot, level)}
-                  ariaLabel={`技能 ${skill.slot} 当前等级`}
+                  value={characterSkill.level}
+                  onChange={(level) => updateSkill(meta.slot, level)}
+                  ariaLabel={`${meta.name}当前等级`}
                 />
                 <span>级</span>
+                <em>→ {skillPlan?.effectiveTarget ?? fallbackTarget}</em>
               </div>
               <div className="skill-destination">
                 {achieved ? (
                   <>
                     <Check size={12} />
-                    已到目标 {skillPlan.effectiveTarget}
+                    已到目标 {skillPlan.effectiveTarget} 级
                   </>
                 ) : (
                   <>
-                    目标 {skillPlan?.effectiveTarget ?? displayedTarget}
-                    <span>+{skillPlan?.levelsGained ?? "…"}</span>
+                    <span>目标 {skillPlan?.effectiveTarget ?? fallbackTarget} 级</span>
+                    <b>+{skillPlan?.levelsGained ?? "…"}</b>
                   </>
                 )}
               </div>
@@ -504,7 +574,7 @@ function SkillsPanel({
         </div>
         <p>
           <Info size={13} />
-          截图中的技能等级为 OCR 读取值，可手动校正。
+          按日常任务 / 性价比攻略整理；PK、卖临时符等需求可自行前移。
         </p>
       </div>
     </section>
@@ -694,7 +764,11 @@ function BillPanel({
               value={plan.characterExpNeeded}
             />
             <BillRow
-              label={`七项技能（至 ${plan.skillTarget} 级）`}
+              label={
+                plan.mainSkillTarget !== null && plan.mainSkillTarget > plan.skillTarget
+                  ? `七项技能（主技能补至 ${plan.mainSkillTarget} 级）`
+                  : `七项技能（至 ${plan.skillTarget} 级）`
+              }
               value={plan.skillExpNeeded}
             />
             <BillRow label="所需经验合计" value={plan.totalExpNeeded} strong divider />
@@ -821,7 +895,8 @@ function BasisPanel() {
           <span>02</span>
           <p>
             <b>技能目标</b>
-            “跟随等级”时取目标等级 + 10，封顶 150；飞升、渡劫后的规划可切到“自定义”，最高 180 级。
+            “跟随等级”时取目标等级 + 10，封顶 150；自定义最高 180 级。技能按攻略优先级排列，
+            天地无极为主技能，其他技能一律不超过它。
           </p>
         </li>
         <li>
@@ -840,7 +915,8 @@ function BasisPanel() {
         </li>
       </ol>
       <div className="basis-source">
-        数据来自网易《梦幻西游》电脑版官方工具箱（2026-12-23 离线快照），全程本地计算。
+        费用数据来自网易《梦幻西游》电脑版官方工具箱（2026-12-23 离线快照）；凌波城图标来自
+        游戏截图，名称与日常成长顺序参考官方技能表和 17173、NGA 攻略。全程本地计算。
       </div>
     </section>
   );
