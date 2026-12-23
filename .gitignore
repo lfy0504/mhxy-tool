@@ -1,0 +1,13 @@
+# Frontend
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+
+# Local runtime data and logs
+*.log
+.DS_Store
+Thumbs.db

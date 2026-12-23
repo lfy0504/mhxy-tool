@@ -1,0 +1,991 @@
+import {
+  ArrowRight,
+  BookOpen,
+  Camera,
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Coins,
+  Image as ImageIcon,
+  Info,
+  LoaderCircle,
+  MapPin,
+  Pencil,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Swords,
+  Target,
+  Upload,
+  UserRound,
+  Wallet,
+  Zap,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import {
+  clamp,
+  compactAmount,
+  exactNumber,
+  parseWholeNumber,
+  percent,
+  skillTargetFor,
+} from "../lib/format";
+import type {
+  Character,
+  OcrCardStatus,
+  OcrKind,
+  OcrStatusMap,
+  UpgradePlan,
+} from "../types";
+import { Amount, compactText } from "./Amount";
+import { TargetControl } from "./TargetControl";
+
+type UpdateCharacter = (updater: (character: Character) => Character) => void;
+
+type DashboardProps = {
+  active: Character;
+  plan: UpgradePlan | null;
+  planError: string | null;
+  planLoading: boolean;
+  ocrStatus: OcrStatusMap;
+  ocrBusy: OcrKind | null;
+  onUpdate: UpdateCharacter;
+  onRecognize: (kind: OcrKind) => void;
+  onEdit: () => void;
+};
+
+type CharacterPageProps = {
+  active: Character | null;
+  plan: UpgradePlan | null;
+  planError: string | null;
+  planLoading: boolean;
+  ocrStatus: OcrStatusMap;
+  ocrBusy: OcrKind | null;
+  onUpdate: UpdateCharacter;
+  onRecognize: (kind: OcrKind) => void;
+  onEdit: () => void;
+  onAdd: () => void;
+  onDemo: () => void;
+};
+
+export function CharacterPage(props: CharacterPageProps) {
+  if (!props.active) {
+    return (
+      <EmptyCharacterPage
+        onRecognize={props.onRecognize}
+        onAdd={props.onAdd}
+        onDemo={props.onDemo}
+        ocrBusy={props.ocrBusy}
+      />
+    );
+  }
+  return <CharacterDashboard {...props} active={props.active} />;
+}
+
+function PageHeader({
+  eyebrow,
+  title,
+  description,
+  aside,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+  aside?: ReactNode;
+}) {
+  return (
+    <header className="page-header">
+      <div>
+        <div className="page-eyebrow">{eyebrow}</div>
+        <h1>{title}</h1>
+        <p>{description}</p>
+      </div>
+      {aside}
+    </header>
+  );
+}
+
+function ShortfallCard({
+  tone,
+  shortfall,
+  owned,
+  total,
+  planReady,
+}: {
+  tone: "exp" | "reserve";
+  shortfall: number;
+  owned: number;
+  total: number;
+  planReady: boolean;
+}) {
+  const isExp = tone === "exp";
+  const covered = planReady && shortfall === 0;
+  const compact = compactAmount(shortfall);
+  const coverage = planReady ? percent(owned, total) : 0;
+  return (
+    <article className={`shortfall-card tone-${tone} ${covered ? "is-covered" : ""}`}>
+      <div className="shortfall-top">
+        <div className="shortfall-icon">{isExp ? <Zap size={20} /> : <Coins size={20} />}</div>
+        <span className={`status-chip ${covered ? "is-ok" : ""}`}>
+          <i />
+          {!planReady ? "计算中" : covered ? "已经备足" : "仍有缺口"}
+        </span>
+      </div>
+      <div className="shortfall-title">
+        <div>
+          <span className="field-label">{isExp ? "经验还差" : "储备金还差"}</span>
+          <p>
+            {isExp
+              ? "人物升级经验 + 七项师门技能经验"
+              : "七项师门技能升到目标上限所需游戏币"}
+          </p>
+        </div>
+      </div>
+      <div className="shortfall-number" aria-live="polite">
+        {planReady ? (
+          <>
+            <span>{compact.value}</span>
+            {compact.unit && <small>{compact.unit}</small>}
+            <em>{isExp ? "点" : "两"}</em>
+          </>
+        ) : (
+          <span className="calculating-number">···</span>
+        )}
+      </div>
+      <div className="shortfall-exact">
+        精确差额 <b>{exactNumber(shortfall)}</b> {isExp ? "点经验" : "两储备金"}
+      </div>
+      <div className="coverage">
+        <div className="coverage-head">
+          <span>
+            已有 <b>{compactText(owned)}</b>
+          </span>
+          <span>
+            需要 <b>{compactText(total)}</b>
+          </span>
+        </div>
+        <div className="progress-track">
+          <span style={{ width: `${coverage}%` }} />
+        </div>
+        <div className="coverage-foot">
+          <span>当前进度 {coverage.toFixed(coverage === 100 || coverage === 0 ? 0 : 1)}%</span>
+          <span>{covered ? "无需额外准备" : isExp ? "经验以现有可用经验抵扣" : "只用储备金抵扣"}</span>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function CharacterDashboard({
+  active,
+  plan,
+  planError,
+  planLoading,
+  ocrStatus,
+  ocrBusy,
+  onUpdate,
+  onRecognize,
+  onEdit,
+}: DashboardProps) {
+  const planReady = plan !== null;
+  const initial = Array.from(active.name)[0] || "角";
+
+  return (
+    <div className="content">
+      <PageHeader
+        eyebrow="角色成长 / GROWTH PLAN"
+        title="把目标，拆成看得见的进度。"
+        description="截图读出底数，再算清从当前等级走到目标等级还需要多少经验与储备金。"
+        aside={
+          <div className="header-chip">
+            <span className="live-dot" />
+            Windows 本地识图
+          </div>
+        }
+      />
+
+      {planError && (
+        <div className="inline-alert is-error" role="alert">
+          <CircleAlert size={17} />
+          <span>{planError}</span>
+        </div>
+      )}
+
+      <section className="hero-card">
+        <div className="hero-pattern" aria-hidden="true" />
+        <div className="hero-left">
+          <div className="hero-kicker">
+            <span>角色档案</span>
+            <i>PROFILE</i>
+          </div>
+          <div className="hero-identity">
+            <div className="hero-avatar">
+              <span>{initial}</span>
+              <small>{active.level}</small>
+            </div>
+            <div className="hero-name-block">
+              <h2>{active.name || "未命名角色"}</h2>
+              <div className="hero-meta">
+                <span>
+                  <MapPin size={14} />
+                  {active.sect || "待识别门派"}
+                </span>
+                <span className="hero-level">Lv.{active.level}</span>
+                <button type="button" className="hero-edit" onClick={onEdit}>
+                  <Pencil size={13} />
+                  编辑资料
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="hero-assets">
+            <div className="hero-asset">
+              <span className="hero-asset-label">
+                <Zap size={13} />
+                现有经验
+              </span>
+              <Amount value={active.currentExp} className="hero-asset-amount" />
+              <span className="hero-asset-exact">{exactNumber(active.currentExp)}</span>
+            </div>
+            <div className="hero-asset">
+              <span className="hero-asset-label">
+                <Coins size={13} />
+                储备金
+              </span>
+              <Amount value={active.reserve} className="hero-asset-amount" />
+              <span className="hero-asset-exact">{exactNumber(active.reserve)} 两</span>
+            </div>
+            <div className="hero-asset is-muted">
+              <span className="hero-asset-label">
+                <Wallet size={13} />
+                存银 <i>不抵扣</i>
+              </span>
+              <Amount value={active.cash} className="hero-asset-amount" />
+              <span className="hero-asset-exact">{exactNumber(active.cash)} 两</span>
+            </div>
+          </div>
+        </div>
+        <div className="hero-target-card">
+          <TargetControl
+            value={active.targetLevel}
+            currentLevel={active.level}
+            onChange={(targetLevel) => onUpdate((character) => ({ ...character, targetLevel }))}
+          />
+          <p className="hero-target-note">
+            <Target size={13} />
+            {active.targetLevel === active.level
+              ? "等级不变，本次只规划师门技能。"
+              : `再升 ${active.targetLevel - active.level} 级，并把 7 项技能补到上限。`}
+          </p>
+        </div>
+      </section>
+
+      <div className="shortfall-grid">
+        <ShortfallCard
+          tone="exp"
+          shortfall={plan?.expShortfall ?? 0}
+          owned={plan?.expOwned ?? active.currentExp}
+          total={plan?.totalExpNeeded ?? 0}
+          planReady={planReady}
+        />
+        <ShortfallCard
+          tone="reserve"
+          shortfall={plan?.reserveShortfall ?? 0}
+          owned={plan?.reserveOwned ?? active.reserve}
+          total={plan?.skillReserveNeeded ?? 0}
+          planReady={planReady}
+        />
+      </div>
+
+      <div className="workspace-columns">
+        <div className="workspace-main">
+          <SkillsPanel
+            active={active}
+            plan={plan}
+            planReady={planReady}
+            onUpdate={onUpdate}
+          />
+          <OcrImportPanel
+            active={active}
+            ocrStatus={ocrStatus}
+            ocrBusy={ocrBusy}
+            onRecognize={onRecognize}
+          />
+        </div>
+        <aside className="right-rail" aria-label="费用明细与计算口径">
+          <BillPanel active={active} plan={plan} planReady={planReady} loading={planLoading} />
+          <BasisPanel />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function SkillField({
+  value,
+  disabled,
+  onChange,
+  ariaLabel,
+}: {
+  value: number;
+  disabled?: boolean;
+  onChange: (value: number) => void;
+  ariaLabel: string;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  return (
+    <input
+      className="skill-input"
+      inputMode="numeric"
+      aria-label={ariaLabel}
+      value={draft}
+      disabled={disabled}
+      onChange={(event) => {
+        const digits = event.target.value.replace(/\D/g, "").slice(0, 3);
+        setDraft(digits);
+        const parsed = parseWholeNumber(digits);
+        if (parsed !== null && parsed >= 0 && parsed <= 180) onChange(parsed);
+      }}
+      onBlur={() => setDraft(String(value))}
+    />
+  );
+}
+
+function SkillsPanel({
+  active,
+  plan,
+  planReady,
+  onUpdate,
+}: {
+  active: Character;
+  plan: UpgradePlan | null;
+  planReady: boolean;
+  onUpdate: UpdateCharacter;
+}) {
+  const isAuto = active.targetSkillMode === "auto";
+  const displayedTarget = plan?.skillTarget ?? skillTargetFor(active);
+  const skillsBySlot = useMemo(
+    () => new Map(plan?.skills.map((skill) => [skill.slot, skill]) ?? []),
+    [plan],
+  );
+
+  const updateSkill = (slot: number, level: number) => {
+    onUpdate((character) => ({
+      ...character,
+      skills: character.skills.map((skill) =>
+        skill.slot === slot ? { ...skill, level } : skill,
+      ),
+    }));
+  };
+
+  return (
+    <section className="panel skills-panel">
+      <div className="panel-heading">
+        <div>
+          <div className="section-eyebrow">SECT SKILLS</div>
+          <h2>师门技能</h2>
+        </div>
+        <div className="mode-switch" role="group" aria-label="技能目标模式">
+          <button
+            type="button"
+            className={isAuto ? "is-active" : ""}
+            onClick={() =>
+              onUpdate((character) => ({ ...character, targetSkillMode: "auto" }))
+            }
+          >
+            跟随等级
+          </button>
+          <button
+            type="button"
+            className={!isAuto ? "is-active" : ""}
+            onClick={() =>
+              onUpdate((character) => ({
+                ...character,
+                targetSkillMode: "custom",
+                customSkillTarget: clamp(
+                  plan?.skillTarget ?? Math.min(character.targetLevel + 10, 150),
+                  0,
+                  180,
+                ),
+              }))
+            }
+          >
+            自定义
+          </button>
+        </div>
+      </div>
+
+      <div className="skills-toolbar">
+        <p>
+          按截图从上到下、从左到右编号；目标技能等级
+          {isAuto ? (
+            <>
+              <b>{displayedTarget}</b> 级 <span>（目标等级 + 10，封顶 150）</span>
+            </>
+          ) : (
+            <>
+              <input
+                className="custom-target-input"
+                inputMode="numeric"
+                aria-label="自定义技能目标等级"
+                value={active.customSkillTarget}
+                onChange={(event) => {
+                  const parsed = parseWholeNumber(event.target.value);
+                  if (parsed !== null && parsed <= 180) {
+                    onUpdate((character) => ({ ...character, customSkillTarget: parsed }));
+                  }
+                }}
+              />
+              级 <span>（可设 0–180，已高于目标的不回退）</span>
+            </>
+          )}
+        </p>
+        <span className="skills-edit-hint">数字可直接改</span>
+      </div>
+
+      <div className="skills-grid">
+        {active.skills.map((skill) => {
+          const skillPlan = skillsBySlot.get(skill.slot);
+          const achieved = planReady && skillPlan && skillPlan.levelsGained === 0;
+          return (
+            <div
+              key={skill.slot}
+              className={`skill-tile ${achieved ? "is-achieved" : ""}`}
+              title={`截图读序第 ${skill.slot} 项（从上到下、从左到右）`}
+            >
+              <div className="skill-tile-head">
+                <span className="skill-rune">{String(skill.slot).padStart(2, "0")}</span>
+                <span>技能 {skill.slot}</span>
+              </div>
+              <div className="skill-value-row">
+                <SkillField
+                  value={skill.level}
+                  onChange={(level) => updateSkill(skill.slot, level)}
+                  ariaLabel={`技能 ${skill.slot} 当前等级`}
+                />
+                <span>级</span>
+              </div>
+              <div className="skill-destination">
+                {achieved ? (
+                  <>
+                    <Check size={12} />
+                    已到目标 {skillPlan.effectiveTarget}
+                  </>
+                ) : (
+                  <>
+                    目标 {skillPlan?.effectiveTarget ?? displayedTarget}
+                    <span>+{skillPlan?.levelsGained ?? "…"}</span>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="skills-summary">
+        <div>
+          <span>七项技能合计</span>
+          <strong>
+            {plan ? compactText(plan.skillExpNeeded) : "…"} <small>经验</small>
+          </strong>
+        </div>
+        <i />
+        <div>
+          <span>技能储备金</span>
+          <strong>
+            {plan ? compactText(plan.skillReserveNeeded) : "…"} <small>两</small>
+          </strong>
+        </div>
+        <p>
+          <Info size={13} />
+          截图中的技能等级为 OCR 读取值，可手动校正。
+        </p>
+      </div>
+    </section>
+  );
+}
+
+type ImportCardDefinition = {
+  kind: OcrKind;
+  title: string;
+  caption: string;
+  tone: "red" | "gold" | "jade";
+  icon: typeof UserRound;
+};
+
+const importCards: ImportCardDefinition[] = [
+  {
+    kind: "character",
+    title: "人物状态",
+    caption: "角色名称 · 门派 · 等级 · 升级经验 · 获得经验",
+    tone: "red",
+    icon: UserRound,
+  },
+  {
+    kind: "skills",
+    title: "师门技能",
+    caption: "主技能面板里的 7 项技能等级",
+    tone: "gold",
+    icon: Swords,
+  },
+  {
+    kind: "bag",
+    title: "道具行囊",
+    caption: "储备金 · 存银（只把储备金计入抵扣）",
+    tone: "jade",
+    icon: Wallet,
+  },
+];
+
+function OcrStatusLine({ status, fallback }: { status: OcrCardStatus; fallback: string }) {
+  const text =
+    status.state === "working"
+      ? "正在读取截图字段…"
+      : status.state === "done"
+        ? `已填入：${status.detail || "识别完成"}`
+        : status.state === "error"
+          ? status.error || "识别失败，请重试"
+          : fallback;
+  return (
+    <div
+      className={`ocr-status is-${status.state}`}
+      title={status.fileName ? `来源：${status.fileName}` : undefined}
+    >
+      {status.state === "done" ? (
+        <CircleCheck size={15} />
+      ) : status.state === "error" ? (
+        <CircleAlert size={15} />
+      ) : status.state === "working" ? (
+        <LoaderCircle size={15} className="spin" />
+      ) : (
+        <ImageIcon size={15} />
+      )}
+      <span>{text}</span>
+    </div>
+  );
+}
+
+function OcrImportPanel({
+  active,
+  ocrStatus,
+  ocrBusy,
+  onRecognize,
+}: {
+  active: Character;
+  ocrStatus: OcrStatusMap;
+  ocrBusy: OcrKind | null;
+  onRecognize: (kind: OcrKind) => void;
+}) {
+  return (
+    <section className="panel ocr-panel">
+      <div className="panel-heading">
+        <div>
+          <div className="section-eyebrow">SCREENSHOT IMPORT</div>
+          <h2>截图识别</h2>
+        </div>
+        <span className="local-badge">
+          <ShieldCheck size={14} />
+          本地 Windows OCR · 图片不上传
+        </span>
+      </div>
+      <p className="ocr-intro">
+        选择完整的游戏窗口截图，识别结果会填入当前角色
+        <b>「{active.name || "未命名角色"}」</b>。同名角色也可以分别建账。
+      </p>
+      <div className="ocr-grid">
+        {importCards.map((card) => {
+          const Icon = card.icon;
+          const status = ocrStatus[card.kind];
+          const working = ocrBusy === card.kind;
+          return (
+            <article key={card.kind} className={`ocr-card tone-${card.tone}`}>
+              <div className="ocr-card-top">
+                <div className="ocr-card-icon">
+                  <Icon size={22} strokeWidth={1.8} />
+                </div>
+                <div>
+                  <h3>{card.title}</h3>
+                  <p>{card.caption}</p>
+                </div>
+              </div>
+              <div className="ocr-card-action">
+                <button
+                  type="button"
+                  className="ocr-button"
+                  onClick={() => onRecognize(card.kind)}
+                  disabled={ocrBusy !== null}
+                  aria-busy={working}
+                >
+                  {working ? (
+                    <LoaderCircle size={16} className="spin" />
+                  ) : status.state === "done" ? (
+                    <RefreshCw size={16} />
+                  ) : card.kind === "character" ? (
+                    <Camera size={16} />
+                  ) : (
+                    <Upload size={16} />
+                  )}
+                  {working
+                    ? "识别中…"
+                    : status.state === "done"
+                      ? "重新选择截图"
+                      : "选择截图"}
+                </button>
+              </div>
+              <OcrStatusLine status={status} fallback="等待选择游戏窗口截图" />
+            </article>
+          );
+        })}
+      </div>
+      <div className="ocr-footnote">
+        <Info size={14} />
+        <span>
+          OCR 借助 Windows 自带的简体中文语言包，只读取本机图片。若字体或遮挡影响识别，可以在上方或“编辑资料”里直接改。
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function BillPanel({
+  active,
+  plan,
+  planReady,
+  loading,
+}: {
+  active: Character;
+  plan: UpgradePlan | null;
+  planReady: boolean;
+  loading: boolean;
+}) {
+  return (
+    <section className="panel bill-panel">
+      <div className="bill-heading">
+        <div>
+          <div className="section-eyebrow">UPGRADE BILL</div>
+          <h2>升级账单</h2>
+        </div>
+        <span className="route-chip">
+          Lv.{active.level}
+          <ArrowRight size={13} />
+          Lv.{active.targetLevel}
+        </span>
+      </div>
+      {!planReady || !plan ? (
+        <div className="bill-loading">
+          <LoaderCircle size={19} className={loading ? "spin" : ""} />
+          <span>正在核算升级成本…</span>
+        </div>
+      ) : (
+        <>
+          <div className="bill-group">
+            <div className="bill-group-title">
+              <Zap size={15} />
+              经验账单
+            </div>
+            <BillRow
+              label={`人物升级（${plan.targetLevel - plan.currentLevel} 级）`}
+              value={plan.characterExpNeeded}
+            />
+            <BillRow
+              label={`七项技能（至 ${plan.skillTarget} 级）`}
+              value={plan.skillExpNeeded}
+            />
+            <BillRow label="所需经验合计" value={plan.totalExpNeeded} strong divider />
+            <BillRow label="现有可用经验" value={plan.expOwned} muted minus />
+            <BillResult
+              label={plan.expShortfall > 0 ? "经验还差" : "经验已备足"}
+              value={plan.expShortfall}
+              tone="exp"
+              ok={plan.expShortfall === 0}
+            />
+          </div>
+          <div className="bill-rule" />
+          <div className="bill-group">
+            <div className="bill-group-title">
+              <Coins size={15} />
+              储备金账单
+            </div>
+            <BillRow label="师门技能升级所需" value={plan.skillReserveNeeded} />
+            <BillRow label="现有储备金" value={plan.reserveOwned} muted minus />
+            <BillResult
+              label={plan.reserveShortfall > 0 ? "储备金还差" : "储备金已备足"}
+              value={plan.reserveShortfall}
+              tone="reserve"
+              ok={plan.reserveShortfall === 0}
+            />
+          </div>
+          <div className="bill-memory-note">
+            <ShieldCheck size={14} />
+            <span>
+              只抵扣第三张截图的“储备”。存银 {compactText(active.cash)} 两仅展示，不参与计算。
+            </span>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function BillRow({
+  label,
+  value,
+  strong,
+  muted,
+  divider,
+  minus,
+}: {
+  label: string;
+  value: number;
+  strong?: boolean;
+  muted?: boolean;
+  divider?: boolean;
+  minus?: boolean;
+}) {
+  return (
+    <div
+      className={`bill-row ${strong ? "is-strong" : ""} ${muted ? "is-muted" : ""} ${
+        divider ? "has-divider" : ""
+      }`}
+    >
+      <span>{label}</span>
+      <b>
+        {minus && <i>−</i>}
+        {exactNumber(value)}
+      </b>
+    </div>
+  );
+}
+
+function BillResult({
+  label,
+  value,
+  tone,
+  ok,
+}: {
+  label: string;
+  value: number;
+  tone: "exp" | "reserve";
+  ok: boolean;
+}) {
+  const compact = compactAmount(value);
+  return (
+    <div className={`bill-result tone-${tone} ${ok ? "is-ok" : ""}`}>
+      <span>{label}</span>
+      <b>
+        {ok ? (
+          <>
+            <Check size={15} /> 0
+          </>
+        ) : (
+          <>
+            <span>{compact.value}</span>
+            {compact.unit && <small>{compact.unit}</small>}
+            <em>{tone === "exp" ? "点" : "两"}</em>
+          </>
+        )}
+      </b>
+      <small className="bill-result-exact">精确值 {exactNumber(value)}</small>
+    </div>
+  );
+}
+
+function BasisPanel() {
+  return (
+    <section className="panel basis-panel">
+      <div className="panel-heading">
+        <div>
+          <div className="section-eyebrow">METHODOLOGY</div>
+          <h2>计算口径</h2>
+        </div>
+        <span className="data-chip">
+          <BookOpen size={13} />
+          官方快照
+        </span>
+      </div>
+      <ol className="basis-list">
+        <li>
+          <span>01</span>
+          <p>
+            <b>人物经验</b>
+            按官方升级经验表，从当前等级逐级累加到目标等级。
+          </p>
+        </li>
+        <li>
+          <span>02</span>
+          <p>
+            <b>技能目标</b>
+            “跟随等级”时取目标等级 + 10，封顶 150；飞升、渡劫后的规划可切到“自定义”，最高 180 级。
+          </p>
+        </li>
+        <li>
+          <span>03</span>
+          <p>
+            <b>所需合计</b>
+            经验 = 人物升级 + 七项技能；储备金 = 七项技能升级所需游戏币。
+          </p>
+        </li>
+        <li>
+          <span>04</span>
+          <p>
+            <b>当前差额</b>
+            所需合计减去已有资源，最低记 0。只有“储备金”参与抵扣，“存银”不参与。
+          </p>
+        </li>
+      </ol>
+      <div className="basis-source">
+        数据来自网易《梦幻西游》电脑版官方工具箱（2026-12-23 离线快照），全程本地计算。
+      </div>
+    </section>
+  );
+}
+
+function EmptyCharacterPage({
+  onRecognize,
+  onAdd,
+  onDemo,
+  ocrBusy,
+}: {
+  onRecognize: (kind: OcrKind) => void;
+  onAdd: () => void;
+  onDemo: () => void;
+  ocrBusy: OcrKind | null;
+}) {
+  return (
+    <div className="content empty-content">
+      <PageHeader
+        eyebrow="角色成长 / GET STARTED"
+        title="把面板上的数字，变成下一级的路线。"
+        description="不用再翻计算器、对着一堆数字手算。选一张人物状态截图，剩下的交给账本。"
+        aside={
+          <div className="header-chip">
+            <span className="live-dot" />
+            Windows 本地识图
+          </div>
+        }
+      />
+
+      <section className="empty-stage">
+        <div className="empty-copy">
+          <div className="empty-kicker">
+            <Sparkles size={15} />
+            FIRST STEP
+          </div>
+          <h2>
+            先导入一张
+            <br />
+            <em>人物状态</em>截图。
+          </h2>
+          <p>
+            读出名称、门派、等级与经验，自动创建第一位角色。之后再用师门技能、道具行囊截图补齐技能等级和储备金。
+          </p>
+          <div className="empty-actions">
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => onRecognize("character")}
+              disabled={ocrBusy !== null}
+            >
+              {ocrBusy === "character" ? (
+                <LoaderCircle size={18} className="spin" />
+              ) : (
+                <ImageIcon size={18} />
+              )}
+              选择人物状态截图
+              <ArrowRight size={17} />
+            </button>
+            <button type="button" className="button button-secondary" onClick={onAdd}>
+              <Pencil size={16} />
+              手动新建空白角色
+            </button>
+          </div>
+          <button type="button" className="demo-link" onClick={onDemo} disabled={ocrBusy !== null}>
+            <Sparkles size={14} />
+            先载入截图里的示例角色看看
+            <ArrowRight size={13} />
+          </button>
+        </div>
+
+        <div className="empty-visual" aria-hidden="true">
+          <div className="visual-orbit orbit-one" />
+          <div className="visual-orbit orbit-two" />
+          <div className="visual-card">
+            <div className="visual-top">
+              <div className="visual-avatar">梦</div>
+              <div className="visual-name">
+                <span className="visual-line long" />
+                <span className="visual-line short" />
+              </div>
+              <span className="visual-level">Lv.—</span>
+            </div>
+            <div className="visual-divider" />
+            <div className="visual-metrics">
+              <div>
+                <span>经验缺口</span>
+                <b>自动计算</b>
+              </div>
+              <div>
+                <span>储备金缺口</span>
+                <b>自动计算</b>
+              </div>
+            </div>
+            <div className="visual-steps">
+              <span>
+                <i>01</i>人物状态
+              </span>
+              <ArrowRight size={12} />
+              <span>
+                <i>02</i>七项技能
+              </span>
+              <ArrowRight size={12} />
+              <span>
+                <i>03</i>目标规划
+              </span>
+            </div>
+          </div>
+          <div className="floating-tag tag-experience">
+            <Zap size={14} />
+            经验 · 实时算
+          </div>
+          <div className="floating-tag tag-reserve">
+            <Coins size={14} />
+            储备金 · 有依据
+          </div>
+        </div>
+      </section>
+
+      <section className="empty-steps" aria-label="使用步骤">
+        <article>
+          <span className="step-number">01</span>
+          <div className="step-icon tone-red">
+            <UserRound size={20} />
+          </div>
+          <h3>导入人物状态</h3>
+          <p>识别名称、门派、等级、升级经验与当前获得的经验，第一张截图就能建好角色档案。</p>
+        </article>
+        <article>
+          <span className="step-number">02</span>
+          <div className="step-icon tone-jade">
+            <Swords size={20} />
+          </div>
+          <h3>补齐技能与储备金</h3>
+          <p>第二张截图给出七项师门技能等级，第三张截图读出储备金与存银，各字段都可手动校正。</p>
+        </article>
+        <article>
+          <span className="step-number">03</span>
+          <div className="step-icon tone-gold">
+            <Target size={20} />
+          </div>
+          <h3>设一个目标等级</h3>
+          <p>实时看到所需经验与储备金总和、现有资源，以及还差多少；角色可以随时添加、切换与分别保存。</p>
+        </article>
+      </section>
+    </div>
+  );
+}

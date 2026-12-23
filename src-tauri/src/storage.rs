@@ -1,0 +1,254 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use crate::models::{now_millis, AppData, Character, DATA_VERSION};
+
+/// A small JSON-file store owned by the Rust backend.
+///
+/// Every mutation works on a clone first, writes the clone to disk, and only then swaps it into
+/// memory. A failed write therefore never leaves the UI and the file out of sync.
+pub struct PersistentStore {
+    path: PathBuf,
+    data: Mutex<AppData>,
+}
+
+impl PersistentStore {
+    pub fn load(path: PathBuf) -> Result<Self, String> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| format!("无法创建数据目录：{error}"))?;
+        }
+        let data = match fs::read_to_string(&path) {
+            Ok(text) => match serde_json::from_str::<AppData>(&text) {
+                Ok(mut parsed) => {
+                    parsed.version = DATA_VERSION;
+                    if let Some(selected) = parsed.selected_id.as_deref() {
+                        if !parsed
+                            .characters
+                            .iter()
+                            .any(|character| character.id == selected)
+                        {
+                            parsed.selected_id = parsed
+                                .characters
+                                .first()
+                                .map(|character| character.id.clone());
+                        }
+                    } else {
+                        parsed.selected_id = parsed
+                            .characters
+                            .first()
+                            .map(|character| character.id.clone());
+                    }
+                    parsed
+                }
+                Err(error) => {
+                    // Keep a copy for manual recovery instead of silently discarding unreadable data.
+                    let corrupt =
+                        path.with_file_name(format!("data.corrupt-{}.json", now_millis()));
+                    let _ = fs::copy(&path, &corrupt);
+                    eprintln!(
+                        "data.json could not be parsed ({error}); kept a copy at {}",
+                        corrupt.display()
+                    );
+                    AppData::default()
+                }
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => AppData::default(),
+            Err(error) => return Err(format!("无法读取本地角色数据：{error}")),
+        };
+        Ok(Self {
+            path,
+            data: Mutex::new(data),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn snapshot(&self) -> Result<AppData, String> {
+        Ok(self.lock()?.clone())
+    }
+
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, AppData>, String> {
+        self.data
+            .lock()
+            .map_err(|_| "本地数据状态异常，请重启应用".to_string())
+    }
+
+    fn commit(&self, next: AppData) -> Result<AppData, String> {
+        persist(&self.path, &next)?;
+        *self.lock()? = next.clone();
+        Ok(next)
+    }
+
+    pub fn add_character(&self) -> Result<AppData, String> {
+        let mut next = self.snapshot()?;
+        let character = Character::new(now_millis());
+        let id = character.id.clone();
+        next.characters.push(character);
+        next.selected_id = Some(id);
+        self.commit(next)
+    }
+
+    pub fn add_demo_character(&self) -> Result<AppData, String> {
+        let mut next = self.snapshot()?;
+        let character = Character::demo(now_millis());
+        let id = character.id.clone();
+        next.characters.push(character);
+        next.selected_id = Some(id);
+        self.commit(next)
+    }
+
+    pub fn delete_character(&self, id: &str) -> Result<AppData, String> {
+        let mut next = self.snapshot()?;
+        let before = next.characters.len();
+        next.characters.retain(|character| character.id != id);
+        if next.characters.len() == before {
+            return Err("没有找到要删除的角色".into());
+        }
+        if next.selected_id.as_deref() == Some(id) {
+            next.selected_id = next
+                .characters
+                .first()
+                .map(|character| character.id.clone());
+        }
+        self.commit(next)
+    }
+
+    pub fn select_character(&self, id: &str) -> Result<AppData, String> {
+        let mut next = self.snapshot()?;
+        if !next.characters.iter().any(|character| character.id == id) {
+            return Err("没有找到要切换的角色".into());
+        }
+        next.selected_id = Some(id.to_string());
+        self.commit(next)
+    }
+
+    pub fn save_character(&self, mut character: Character) -> Result<AppData, String> {
+        let mut next = self.snapshot()?;
+        let index = next
+            .characters
+            .iter()
+            .position(|item| item.id == character.id)
+            .ok_or_else(|| "角色不存在，可能已被删除".to_string())?;
+        character.normalize();
+        next.characters[index] = character;
+        next.selected_id = Some(next.characters[index].id.clone());
+        self.commit(next)
+    }
+}
+
+fn persist(path: &Path, data: &AppData) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| format!("无法创建数据目录：{error}"))?;
+    }
+    let json = serde_json::to_string_pretty(data)
+        .map_err(|error| format!("无法序列化本地数据：{error}"))?;
+    let temp = path.with_extension("json.tmp");
+    fs::write(&temp, json).map_err(|error| format!("无法写入本地数据：{error}"))?;
+    // `copy` overwrites an existing file on Windows (rename does not), then the temp copy is removed.
+    fs::copy(&temp, path).map_err(|error| format!("无法保存本地数据：{error}"))?;
+    let _ = fs::remove_file(&temp);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_store(name: &str) -> PersistentStore {
+        let dir = std::env::temp_dir().join(format!(
+            "mhxy-growth-ledger-test-{name}-{}",
+            uuid::Uuid::new_v4()
+        ));
+        PersistentStore::load(dir.join("data.json")).unwrap()
+    }
+
+    #[test]
+    fn characters_survive_a_reload_and_keep_separate_data() {
+        let store = temp_store("reload");
+        let first = store.add_character().unwrap();
+        let first_id = first.selected_id.clone().unwrap();
+        let second = store.add_demo_character().unwrap();
+        let second_id = second.selected_id.clone().unwrap();
+        assert_ne!(first_id, second_id);
+        assert_eq!(second.characters.len(), 2);
+
+        let path = store.path().to_path_buf();
+        drop(store);
+        let reloaded = PersistentStore::load(path).unwrap();
+        let data = reloaded.snapshot().unwrap();
+        assert_eq!(data.characters.len(), 2);
+        assert_eq!(data.selected_id.as_deref(), Some(second_id.as_str()));
+        let demo = data
+            .characters
+            .iter()
+            .find(|character| character.id == second_id)
+            .unwrap();
+        assert_eq!(demo.name, "天天开心く");
+        assert_eq!(demo.level, 55);
+        assert_eq!(demo.skills.len(), 7);
+        let blank = data
+            .characters
+            .iter()
+            .find(|character| character.id == first_id)
+            .unwrap();
+        assert_eq!(blank.name, "新角色");
+    }
+
+    #[test]
+    fn selection_and_deletion_work_across_multiple_characters() {
+        let store = temp_store("selection");
+        let first = store.add_character().unwrap();
+        let first_id = first.selected_id.unwrap();
+        let second = store.add_demo_character().unwrap();
+        let second_id = second.selected_id.unwrap();
+
+        let switched = store.select_character(&first_id).unwrap();
+        assert_eq!(switched.selected_id.as_deref(), Some(first_id.as_str()));
+
+        let after_delete = store.delete_character(&first_id).unwrap();
+        assert_eq!(after_delete.characters.len(), 1);
+        assert_eq!(
+            after_delete.selected_id.as_deref(),
+            Some(second_id.as_str())
+        );
+        assert!(store.delete_character(&first_id).is_err());
+    }
+
+    #[test]
+    fn saving_normalizes_fields_and_updates_the_right_character_only() {
+        let store = temp_store("save");
+        let first = store.add_character().unwrap();
+        let first_id = first.selected_id.unwrap();
+        let second = store.add_demo_character().unwrap();
+        let second_id = second.selected_id.unwrap();
+
+        let mut edited = store
+            .snapshot()
+            .unwrap()
+            .characters
+            .into_iter()
+            .find(|character| character.id == first_id)
+            .unwrap();
+        edited.name = "  小号  ".into();
+        edited.level = 500;
+        edited.skills.truncate(2);
+        let data = store.save_character(edited).unwrap();
+        let changed = data
+            .characters
+            .iter()
+            .find(|character| character.id == first_id)
+            .unwrap();
+        assert_eq!(changed.name, "小号");
+        assert_eq!(changed.level, 175);
+        assert_eq!(changed.skills.len(), 7);
+        let untouched = data
+            .characters
+            .iter()
+            .find(|character| character.id == second_id)
+            .unwrap();
+        assert_eq!(untouched.name, "天天开心く");
+    }
+}
