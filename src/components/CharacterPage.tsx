@@ -33,6 +33,7 @@ import {
   skillTargetFor,
 } from "../lib/format";
 import { getSkillCatalog, skillIcons } from "../skillCatalog";
+import { DATA_SNAPSHOT_DATE } from "../snapshotMeta";
 import type {
   Character,
   OcrBusy,
@@ -946,7 +947,7 @@ function BasisPanel() {
         </li>
       </ol>
       <div className="basis-source">
-        费用数据来自网易《梦幻西游》电脑版官方工具箱（2026-12-23 离线快照）；已内置凌波城、女儿村、
+        费用数据来自网易《梦幻西游》电脑版官方工具箱（{DATA_SNAPSHOT_DATE} 离线快照）；已内置凌波城、女儿村、
         阴曹地府、化生寺、龙宫五个门派的技能档案。图标来自游戏截图，名称与日常顺序参考官方技能表和
         对应玩法攻略。全程本地计算。
       </div>

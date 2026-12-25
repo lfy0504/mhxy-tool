@@ -1,6 +1,6 @@
 [package]
 name = "mhxy-growth-ledger"
-version = "0.4.0"
+version = "0.4.1"
 description = "梦幻西游角色成长账本：截图识别、升级规划与多角色管理"
 authors = ["mhxy-tool contributors"]
 edition = "2021"

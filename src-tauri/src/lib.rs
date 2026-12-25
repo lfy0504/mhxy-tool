@@ -4,6 +4,8 @@ mod game_data;
 mod models;
 mod ocr;
 mod skills;
+#[cfg(test)]
+mod snapshot_consistency_tests;
 mod storage;
 
 use std::io;

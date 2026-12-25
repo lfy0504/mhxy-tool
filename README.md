@@ -88,16 +88,16 @@ npm run tauri build
 .\scripts\package_portable.ps1
 ```
 
-它会生成 `release-artifacts/mhxy-growth-ledger_0.4.0_windows-x64-portable.zip`：解压后即可运行 exe，里面带有中文 `README.txt`；如果构建产物需要 `WebView2Loader.dll`（例如本机 GNU 工具链），也会一并打包。同时生成 `.sha256` 校验文件。`release-artifacts/` 不提交到 Git，是一次性的发布产物。
+它会生成 `release-artifacts/mhxy-growth-ledger_0.4.1_windows-x64-portable.zip`：解压后即可运行 exe，里面带有中文 `README.txt`；如果构建产物需要 `WebView2Loader.dll`（例如本机 GNU 工具链），也会一并打包。同时生成 `.sha256` 校验文件。`release-artifacts/` 不提交到 Git，是一次性的发布产物。
 
 仓库带有 [`.github/workflows/release.yml`](.github/workflows/release.yml)：只要仓库已有 GitHub 远程仓库，推送一个与 `package.json` 版本一致的版本标签，就会在 GitHub 的 Windows runner 上重新构建安装程序、便携 ZIP 和校验文件，并发布到 GitHub Release。发布资产统一使用 ASCII 文件名：`mhxy-growth-ledger_<版本>_windows-x64-portable.zip`、同名 `.sha256` 和 `mhxy-growth-ledger_<版本>_windows-x64-setup.exe`。
 
 ```powershell
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.4.1
+git push origin v0.4.1
 ```
 
-也可以在该仓库的 **Actions → Release Windows build → Run workflow** 里手动输入 `v0.4.0` 触发。工作流只使用 GitHub 自动提供的 `GITHUB_TOKEN`（需要 `contents: write`，文件里已声明），不需要把个人令牌存进仓库。发布新版本前，请同时修改 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 的版本号，否则工作流会因为标签与程序版本不一致而停止。
+也可以在该仓库的 **Actions → Release Windows build → Run workflow** 里手动输入 `v0.4.1` 触发。工作流只使用 GitHub 自动提供的 `GITHUB_TOKEN`（需要 `contents: write`，文件里已声明），不需要把个人令牌存进仓库。发布新版本前，请同时修改 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 的版本号，否则工作流会因为标签与程序版本不一致而停止。
 
 如果使用 GNU 版 Rust 工具链，需要让 Cargo 找到 `gcc`、`dlltool`、`as`、`windres`。可把 MinGW 的 `bin` 放到 `PATH` 最前面，并设置：
 
@@ -276,20 +276,24 @@ OCR 仍按截图格位读技能等级，界面再按门派档案映射为真实�
 - 只使用第三张截图里的 **储备金**（示例为 65,999 两）参与抵扣；**存银**（示例为 1,185,607 两）只读展示，不参与储备金缺口计算。
 - 第一张截图的“获得经验”被当作当前可用经验；“升级经验”只用于展示、核对（识别时会与当前等级对应的官方单级经验比较，不一致会提示）。这两个字段都可以在“编辑资料”里手动修正。
 
-### 数据来源
+### 数据来源与本地逐级缓存
 
-数据查询自网易《梦幻西游》电脑版官方综合工具箱 `https://xyq.163.com/tools/` 使用的接口，快照时间为 **2026-12-23**：
+费用数据来自网易《梦幻西游》电脑版官方综合工具箱使用的两个 JSONP 接口（基础地址 `https://xyqtransfer.webapp.163.com`，请求需要 `callback` 参数）：
 
-- `/api/get_role_need_exp_to_grade`
-- `/api/get_school_skill_upgrade_need`
+- `GET /api/get_role_need_exp_to_grade?from_grade=55&to_grade=175&callback=cb` → `data.exp` 是 55→175 级升级经验合计（接口示例返回 **9,197,194,640**，与本地逐级求和一致）。
+- `GET /api/get_school_skill_upgrade_need?from_lv=1&to_lv=2&callback=cb` → `data.exp_sum` / `data.cash_sum` 是该区间的技能经验与游戏币（1→2 返回经验 0、游戏币 12，本地同样为 0 / 12）。
 
-快照在 [`scripts/official-snapshot.json`](scripts/official-snapshot.json)，由 [`scripts/fetch_official_data.py`](scripts/fetch_official_data.py) 生成 [`src-tauri/src/game_data.rs`](src-tauri/src/game_data.rs)。游戏版本更新后若官方数值变化，可执行：
+**抓取时逐级落盘，运行时纯本地计算**：`scripts/fetch_official_data.py --refresh` 请求 `from_grade=0→1 … 174→175`（175 个单步）和 `from_lv=0→1 … 179→180`（180 个单步），把每个单步写入 [`scripts/official-snapshot.json`](scripts/official-snapshot.json) 的 `levels[i]` 与 `skills[i].exp / skills[i].money`（i 表示从 i 升到 i+1），然后生成 [`src-tauri/src/game_data.rs`](src-tauri/src/game_data.rs) 的 `LEVEL_EXP`、`SKILL_COST`，以及页面数据时间 [`src/snapshotMeta.ts`](src/snapshotMeta.ts)。应用运行和计算计划时**不访问接口**：人物升级经验是目标区间内的 `LEVEL_EXP` 求和，技能经验/储备金是区间内的 `SKILL_COST` 求和；总缺口再扣除当前已有资源。
+
+当前本地快照的 `fetched_at` 为 **2026-12-25**（北京时间，JSON 中还保存了 `schema`、`source`、`api_base`、两个 `endpoints` 和逐级数据）。本次刷新还通过 `--refresh` 自带的远端校验：对 55→175、0→175、师门 1→2、师门 0→180 四组范围响应与本地逐级求和逐一比对，全部一致；Rust 测试也会把编译表与本地快照逐项核对。
 
 ```powershell
-python scripts/fetch_official_data.py --refresh
+python scripts/fetch_official_data.py --verify   # 只向接口核对代表性区间，不改文件
+python scripts/fetch_official_data.py --refresh  # 逐级重新抓取、写本地快照并生成 Rust / TS 表
+python scripts/fetch_official_data.py            # 纯离线：从本地快照重新生成 Rust / TS 表
 ```
 
-再重新运行 Rust 测试并提交新的数据快照。计算为离线规划参考，最终以游戏内实际显示为准。
+刷新后请在开发工具链环境执行 `cargo fmt --manifest-path src-tauri/Cargo.toml`，再运行 `scripts\test.ps1` 并提交新的快照。计算为离线规划参考，最终以游戏内实际显示为准。
 
 ## 截图 OCR 说明
 
@@ -350,11 +354,13 @@ Windows 上数据保存在：
 │  ├─ api.ts                    Tauri command 封装
 │  ├─ components/               侧边栏、成长页、弹窗、占位页
 │  ├─ skillCatalog.ts           五门派技能名称、图标键与攻略顺序
+│  ├─ snapshotMeta.ts           数据快照抓取时间（生成）
 │  ├─ assets/skills/            五派各 7 个游戏原版技能图标（lingbo、nver、difu、huasheng、longgong）
 │  ├─ lib/format.ts             数字与目标辅助
 │  └─ styles.css                完整界面样式
 ├─ src-tauri/
-│  ├─ src/game_data.rs          官方升级 / 技能成本快照（生成）
+│  ├─ src/game_data.rs          从本地逐级快照生成的离线经验 / 成本表（生成）
+│  ├─ src/snapshot_consistency_tests.rs 校验编译表与本地快照逐项一致
 │  ├─ src/calculator.rs         成长规划计算与测试
 │  ├─ src/clipboard.rs          本机剪贴板截图读取、类型判断与临时图片清理
 │  ├─ src/skills.rs             五门派技能档案、优先级与主技能规则
@@ -364,7 +370,9 @@ Windows 上数据保存在：
 │  ├─ src/lib.rs                Tauri commands 与应用装配
 │  └─ tauri.conf.json           窗口 / 打包 / 权限配置
 ├─ fixtures/screenshots/        任务原始三张截图与本次提供的四张师门技能面板
-├─ scripts/                     官方数据抓取、快照与生成脚本
+├─ scripts/                     官方逐级数据抓取 / 范围核验、快照与生成脚本
+├─ scripts/official-snapshot.json 本地逐级数据缓存（175 级角色经验 + 180 级技能成本）
+├─ start-local-test.bat         双击启动本地 Tauri 开发窗口
 ├─ docs/screenshot.png          新版应用实机截图（角色成长顶部）
 ├─ docs/skills.png              凌波城技能区实机截图
 ├─ docs/skills_nver.png         女儿村实机导入截图
@@ -392,7 +400,9 @@ Windows 上数据保存在：
 ## 验证
 
 - `npm run build`：TypeScript 严格检查、Vite 生产构建通过。
-- `cargo test --manifest-path src-tauri/Cargo.toml`：26 项 Rust 测试通过，包含：
+- `cargo test --manifest-path src-tauri/Cargo.toml`：28 项 Rust 测试通过，包含：
+  - 官方逐级快照含 175 条角色升级经验与 180 条师门技能成本；编译进程序的 `LEVEL_EXP`、`SKILL_COST` 与本地快照逐项一致；
+  - 接口范围合计与本地逐级求和对齐：角色 55→175 = 9,197,194,640、0→175 = 9,208,633,738；师门 1→2 = 经验 0 / 游戏币 12、0→180 = 经验 660,314,302 / 游戏币 212,923,395；
   - 三张真实示例截图的 OCR 字段全部命中；
   - 剪贴板截图宽高比可区分人物状态、师门技能、道具行囊，并拒绝整屏 / 裁剪成非窗口比例的图片；
   - 模拟剪贴板 RGBA 像素 → 临时 PNG → 自动判断类型 → OCR 的链路：人物状态、化生寺师门技能和道具行囊均正确；
@@ -404,6 +414,7 @@ Windows 上数据保存在：
   - 多角色新增、切换、编辑、删除与 JSON 重载。
 - 本机桌面冒烟（v0.3.0）：用实际构建的 Tauri 窗口依次切换至女儿村、阴曹地府、化生寺、龙宫，并通过原生文件选择框分别导入四张新面板截图；每一派的 7 项等级、顺序条、图标和主技能卡片均逐项核对。把龙宫“逆鳞”改为 70、目标等级改为 55 后，界面提示九龙诀需先补到 70 级，九龙诀目标为 70、其他技能目标不超过 70。
 - 本机桌面冒烟（v0.4.0 剪贴板）：先把本地示例的化生寺技能面板写入 Windows 剪贴板，点击“粘贴截图”后 7 项等级全部填入（65 / 60 / 35 / 50 / 30 / 65 / 30，按攻略顺序）；再把道具行囊图片写入剪贴板并直接按 `Ctrl+V`，自动识别为道具行囊并填入储备金 65,999 两、存银 1,185,607 两；清空剪贴板后点击“粘贴截图”出现中文引导提示且原值不变。测试前备份了用户角色数据，结束后已原样恢复；系统临时目录未留下剪贴板图片。
+- 官方接口刷新（2026-12-25）：用 `scripts/fetch_official_data.py --refresh` 逐级拉取 175 条角色升级经验与 180 条师门技能成本；脚本用接口的范围合计复核了 55→175、0→175、师门 1→2、师门 0→180 四组数据，与本地逐级求和全部一致。刷新前后所有 355 条逐级数值一致，只新增了来源元数据和更新时间。
 
 ## 已知边界
 

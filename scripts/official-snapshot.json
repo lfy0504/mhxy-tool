@@ -1,4 +1,13 @@
 {
+  "schema": 2,
+  "source": "https://xyq.163.com/tools/ · 网易《梦幻西游》电脑版官方综合工具箱",
+  "api_base": "https://xyqtransfer.webapp.163.com",
+  "fetched_at": "2026-12-25T12:52:41+08:00",
+  "note": "每级本地快照：levels[i] 是 i→i+1 角色升级经验；skills[i] 是师门技能 i→i+1 所需经验与游戏币",
+  "endpoints": {
+    "character": "/api/get_role_need_exp_to_grade",
+    "skill": "/api/get_school_skill_upgrade_need"
+  },
   "levels": {
     "0": 40,
     "1": 110,
