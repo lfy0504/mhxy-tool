@@ -202,18 +202,6 @@ function CharacterDashboard({
 
   return (
     <div className="content">
-      <PageHeader
-        eyebrow="角色成长 / GROWTH PLAN"
-        title="把目标，拆成看得见的进度。"
-        description="截图读出底数，再算清从当前等级走到目标等级还需要多少经验与储备金。"
-        aside={
-          <div className="header-chip">
-            <span className="live-dot" />
-            Windows 本地识图
-          </div>
-        }
-      />
-
       {planError && (
         <div className="inline-alert is-error" role="alert">
           <CircleAlert size={17} />
