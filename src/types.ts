@@ -30,12 +30,15 @@ export type AppData = {
   earnings: unknown[];
 };
 
+export type SkillTier = "primary" | "secondary" | "unnecessary" | "unknown";
+
 export type SkillPlan = {
   slot: number;
   name: string;
   iconKey: string | null;
   priority: number;
   isMain: boolean;
+  tier: SkillTier;
   focus: string;
   effect: string;
   currentLevel: number;

@@ -32,7 +32,7 @@ import {
   percent,
   skillTargetFor,
 } from "../lib/format";
-import { getSkillCatalog, skillIcons } from "../skillCatalog";
+import { getSkillCatalog, skillIcons, skillTierLabels } from "../skillCatalog";
 import { DATA_SNAPSHOT_DATE } from "../snapshotMeta";
 import type {
   Character,
@@ -473,15 +473,6 @@ function SkillsPanel({
         <span className="skills-edit-hint">数字可直接改</span>
       </div>
 
-      <div className="skill-order-strip" aria-label="攻略推荐升级顺序">
-        {skillCatalog.map((meta) => (
-          <span key={meta.slot} className={meta.isMain ? "is-main" : ""}>
-            <i>{meta.priority}</i>
-            {meta.name}
-          </span>
-        ))}
-      </div>
-
       {mainMeta && mainTarget !== null && (
         <div className={`skill-cap-note ${mainNeedsCatchUp ? "is-warning" : ""}`}>
           <ShieldCheck size={14} />
@@ -503,22 +494,21 @@ function SkillsPanel({
           const skillPlan = skillsBySlot.get(meta.slot);
           const achieved = planReady && skillPlan && skillPlan.levelsGained === 0;
           const iconSrc = meta.iconKey ? skillIcons[meta.iconKey] : undefined;
+          const tierLabel = skillTierLabels[meta.tier];
           const fallbackTarget =
             meta.isMain && mainTarget !== null ? mainTarget : displayedTarget;
           return (
             <div
               key={meta.slot}
-              className={`skill-tile ${meta.isMain ? "is-main" : ""} ${
+              className={`skill-tile tier-${meta.tier} ${meta.isMain ? "is-main" : ""} ${
                 achieved ? "is-achieved" : ""
               }`}
-              title={`攻略优先级 ${meta.priority}｜${meta.name}：${meta.effect}`}
+              title={`${tierLabel}技能｜攻略优先级 ${meta.priority}｜${meta.name}：${meta.effect}`}
             >
               <div className="skill-tile-top">
                 <span className="skill-rank">{String(meta.priority).padStart(2, "0")}</span>
-                {meta.isMain ? (
-                  <span className="main-tag">主技能</span>
-                ) : (
-                  <span className="focus-tag">{meta.focus}</span>
+                {meta.tier !== "unknown" && (
+                  <span className={`tier-tag is-${meta.tier}`}>{tierLabel}</span>
                 )}
               </div>
               <div className="skill-identity">
@@ -536,7 +526,7 @@ function SkillsPanel({
                 )}
                 <div className="skill-name-wrap">
                   <span className="skill-name">{meta.name}</span>
-                  {meta.isMain && <span className="skill-effect">{meta.effect}</span>}
+                  <span className="skill-role">{meta.focus}</span>
                 </div>
               </div>
               <div className="skill-value-row">
@@ -582,7 +572,7 @@ function SkillsPanel({
         </div>
         <p>
           <Info size={13} />
-          按各门派日常任务 / 性价比攻略整理；PK、卖临时符等玩法可自行调整投入侧重。
+          按日常性价比分层：主要＝优先投入，次要＝按需补，不必要＝资源充足或特殊玩法再补。
         </p>
       </div>
     </section>

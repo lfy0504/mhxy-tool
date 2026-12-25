@@ -3,7 +3,7 @@ use crate::game_data::{
     SKILL_SLOT_COUNT,
 };
 use crate::models::{Character, SkillPlan, SkillTargetMode, UpgradePlan};
-use crate::skills::definitions_for_sect;
+use crate::skills::{definitions_for_sect, SkillTier};
 
 /// Build a complete, side-effect-free upgrade plan from the numbers currently held for a character.
 ///
@@ -104,6 +104,9 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
                     .map(|definition| definition.priority)
                     .unwrap_or(skill.slot),
                 is_main,
+                tier: definition
+                    .map(|definition| definition.tier)
+                    .unwrap_or(SkillTier::Unknown),
                 focus: definition
                     .map(|definition| definition.focus.to_string())
                     .unwrap_or_else(|| "通用".to_string()),
@@ -224,6 +227,7 @@ mod tests {
         assert_eq!(plan.skills[0].priority, 1);
         assert_eq!(plan.skills[0].icon_key.as_deref(), Some("tiandi-wuji"));
         assert_eq!(plan.skills[0].focus, "主技能");
+        assert_eq!(plan.skills[0].tier, SkillTier::Primary);
         assert_eq!(plan.main_skill_target, Some(79));
         assert!(plan.skills.iter().skip(1).all(|skill| !skill.is_main));
         assert_eq!(
@@ -232,6 +236,21 @@ mod tests {
                 .map(|skill| skill.priority)
                 .collect::<Vec<_>>(),
             vec![1, 2, 3, 4, 5, 6, 7]
+        );
+        assert_eq!(
+            plan.skills
+                .iter()
+                .map(|skill| skill.tier)
+                .collect::<Vec<_>>(),
+            vec![
+                SkillTier::Primary,
+                SkillTier::Primary,
+                SkillTier::Primary,
+                SkillTier::Secondary,
+                SkillTier::Secondary,
+                SkillTier::Unnecessary,
+                SkillTier::Unnecessary,
+            ]
         );
     }
 
@@ -361,6 +380,10 @@ mod tests {
             ]
         );
         assert!(plan.skills.iter().all(|skill| skill.icon_key.is_none()));
+        assert!(plan
+            .skills
+            .iter()
+            .all(|skill| skill.tier == SkillTier::Unknown));
     }
 
     #[test]

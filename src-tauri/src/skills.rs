@@ -11,6 +11,29 @@
 //! seal/utility or healing skills, then lower-frequency defence and convenience skills.
 
 use crate::game_data::SKILL_SLOT_COUNT;
+use serde::{Deserialize, Serialize};
+
+/// How strongly the daily-value guide recommends investing in a skill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SkillTier {
+    Primary,
+    Secondary,
+    Unnecessary,
+    Unknown,
+}
+
+impl SkillTier {
+    #[cfg(test)]
+    pub fn label(self) -> &'static str {
+        match self {
+            SkillTier::Primary => "主要",
+            SkillTier::Secondary => "次要",
+            SkillTier::Unnecessary => "不必要",
+            SkillTier::Unknown => "通用",
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillDefinition {
@@ -21,6 +44,7 @@ pub struct SkillDefinition {
     /// 1 = upgrade first. The main skill is always 1.
     pub priority: u8,
     pub is_main: bool,
+    pub tier: SkillTier,
     pub focus: &'static str,
     pub effect: &'static str,
 }
@@ -38,7 +62,23 @@ struct SkillMeta {
 struct SectProfile {
     /// Short, stable token that also matches the names shown by the game / manual editing.
     match_key: &'static str,
+    /// Guide priority 1..=primary_through is labelled 主要.
+    primary_through: u8,
+    /// Guide priority 1..=secondary_through is labelled 次要; later rows are 不必要.
+    secondary_through: u8,
     skills: &'static [SkillMeta; SKILL_SLOT_COUNT],
+}
+
+impl SectProfile {
+    fn tier_for(&self, priority: u8) -> SkillTier {
+        if priority <= self.primary_through {
+            SkillTier::Primary
+        } else if priority <= self.secondary_through {
+            SkillTier::Secondary
+        } else {
+            SkillTier::Unnecessary
+        }
+    }
 }
 
 /// 凌波城 "日常成长 / 性价比" reference order.
@@ -383,22 +423,32 @@ const LONGGONG_SKILLS: [SkillMeta; SKILL_SLOT_COUNT] = [
 const SECT_PROFILES: [SectProfile; 5] = [
     SectProfile {
         match_key: "凌波",
+        primary_through: 3,
+        secondary_through: 5,
         skills: &LINGBO_SKILLS,
     },
     SectProfile {
         match_key: "女儿",
+        primary_through: 4,
+        secondary_through: 6,
         skills: &NVER_SKILLS,
     },
     SectProfile {
         match_key: "地府",
+        primary_through: 3,
+        secondary_through: 6,
         skills: &DIFU_SKILLS,
     },
     SectProfile {
         match_key: "化生",
+        primary_through: 3,
+        secondary_through: 6,
         skills: &HUASHENG_SKILLS,
     },
     SectProfile {
         match_key: "龙宫",
+        primary_through: 3,
+        secondary_through: 6,
         skills: &LONGGONG_SKILLS,
     },
 ];
@@ -418,6 +468,7 @@ pub fn definitions_for_sect(sect: &str) -> Vec<SkillDefinition> {
                 icon_key: Some(meta.icon_key),
                 priority: meta.priority,
                 is_main: meta.is_main,
+                tier: profile.tier_for(meta.priority),
                 focus: meta.focus,
                 effect: meta.effect,
             })
@@ -434,6 +485,7 @@ pub fn definitions_for_sect(sect: &str) -> Vec<SkillDefinition> {
                 icon_key: None,
                 priority: slot,
                 is_main: false,
+                tier: SkillTier::Unknown,
                 focus: "通用",
                 effect: "该门派的图标、名称和攻略顺序尚未内置，暂按截图读序显示",
             })
@@ -620,6 +672,93 @@ mod tests {
         keys.dedup();
         assert_eq!(keys.len(), count);
         assert_eq!(count, 5 * SKILL_SLOT_COUNT);
+    }
+
+    #[test]
+    fn skill_tiers_label_the_priority_groups() {
+        use SkillTier::{Primary, Secondary, Unnecessary};
+
+        let cases = [
+            (
+                "凌波城",
+                vec![
+                    Primary,
+                    Primary,
+                    Primary,
+                    Secondary,
+                    Secondary,
+                    Unnecessary,
+                    Unnecessary,
+                ],
+            ),
+            (
+                "女儿村",
+                vec![
+                    Primary,
+                    Primary,
+                    Primary,
+                    Primary,
+                    Secondary,
+                    Secondary,
+                    Unnecessary,
+                ],
+            ),
+            (
+                "阴曹地府",
+                vec![
+                    Primary,
+                    Primary,
+                    Primary,
+                    Secondary,
+                    Secondary,
+                    Secondary,
+                    Unnecessary,
+                ],
+            ),
+            (
+                "化生寺",
+                vec![
+                    Primary,
+                    Primary,
+                    Primary,
+                    Secondary,
+                    Secondary,
+                    Secondary,
+                    Unnecessary,
+                ],
+            ),
+            (
+                "龙宫",
+                vec![
+                    Primary,
+                    Primary,
+                    Primary,
+                    Secondary,
+                    Secondary,
+                    Secondary,
+                    Unnecessary,
+                ],
+            ),
+        ];
+        for (sect, expected) in cases {
+            let definitions = definitions_for_sect(sect);
+            let tiers: Vec<SkillTier> = definitions
+                .iter()
+                .map(|definition| definition.tier)
+                .collect();
+            assert_eq!(tiers, expected, "{sect}");
+            assert_eq!(definitions[0].tier, Primary, "{sect}");
+            assert!(definitions
+                .iter()
+                .all(|definition| definition.tier != SkillTier::Unknown));
+        }
+
+        assert_eq!(SkillTier::Primary.label(), "主要");
+        assert_eq!(SkillTier::Secondary.label(), "次要");
+        assert_eq!(SkillTier::Unnecessary.label(), "不必要");
+        assert!(definitions_for_sect("天宫")
+            .iter()
+            .all(|definition| definition.tier == SkillTier::Unknown));
     }
 
     #[test]

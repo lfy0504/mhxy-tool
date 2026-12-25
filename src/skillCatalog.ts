@@ -33,6 +33,7 @@ import niLinIcon from "./assets/skills/longgong/ni-lin.png";
 import poLangJueIcon from "./assets/skills/longgong/po-lang-jue.png";
 import youLongShuIcon from "./assets/skills/longgong/you-long-shu.png";
 import longFuIcon from "./assets/skills/longgong/long-fu.png";
+import type { SkillTier } from "./types";
 
 export type SkillMeta = {
   /** Position in the game screenshot's visual reading order (OCR output). */
@@ -42,9 +43,13 @@ export type SkillMeta = {
   /** 1 = upgrade first. */
   priority: number;
   isMain: boolean;
+  /** Daily-value grouping shown as the 主要 / 次要 / 不必要 tag. */
+  tier: SkillTier;
   focus: string;
   effect: string;
 };
+
+type SkillSeed = Omit<SkillMeta, "tier">;
 
 export const skillIcons: Record<string, string> = {
   "tiandi-wuji": tiandiIcon,
@@ -88,7 +93,7 @@ export const skillIcons: Record<string, string> = {
  * 凌波城 "日常成长 / 性价比" reference order.
  * Keep in sync with src-tauri/src/skills.rs.
  */
-const LINGBO_SKILLS: SkillMeta[] = [
+const LINGBO_SKILLS: SkillSeed[] = [
   {
     slot: 5,
     name: "天地无极",
@@ -155,7 +160,7 @@ const LINGBO_SKILLS: SkillMeta[] = [
 ];
 
 /** 女儿村：日常固伤 / 封系性价比顺序。 */
-const NVER_SKILLS: SkillMeta[] = [
+const NVER_SKILLS: SkillSeed[] = [
   {
     slot: 5,
     name: "毒经",
@@ -222,7 +227,7 @@ const NVER_SKILLS: SkillMeta[] = [
 ];
 
 /** 阴曹地府：主技能灵通术；任务力地府的伤害、群秒与辅助技能优先。 */
-const DIFU_SKILLS: SkillMeta[] = [
+const DIFU_SKILLS: SkillSeed[] = [
   {
     slot: 3,
     name: "灵通术",
@@ -289,7 +294,7 @@ const DIFU_SKILLS: SkillMeta[] = [
 ];
 
 /** 化生寺：主技能小乘佛法；治疗与金刚增益优先，输出、回门技能靠后。 */
-const HUASHENG_SKILLS: SkillMeta[] = [
+const HUASHENG_SKILLS: SkillSeed[] = [
   {
     slot: 2,
     name: "小乘佛法",
@@ -356,7 +361,7 @@ const HUASHENG_SKILLS: SkillMeta[] = [
 ];
 
 /** 龙宫：主技能九龙诀；龙卷群秒、面板伤害与龙附临时伤害符优先。 */
-const LONGGONG_SKILLS: SkillMeta[] = [
+const LONGGONG_SKILLS: SkillSeed[] = [
   {
     slot: 2,
     name: "九龙诀",
@@ -422,18 +427,67 @@ const LONGGONG_SKILLS: SkillMeta[] = [
   },
 ];
 
-const SECT_PROFILES: { matchKey: string; skills: SkillMeta[] }[] = [
-  { matchKey: "凌波", skills: LINGBO_SKILLS },
-  { matchKey: "女儿", skills: NVER_SKILLS },
-  { matchKey: "地府", skills: DIFU_SKILLS },
-  { matchKey: "化生", skills: HUASHENG_SKILLS },
-  { matchKey: "龙宫", skills: LONGGONG_SKILLS },
+export const skillTierLabels: Record<SkillTier, string> = {
+  primary: "主要",
+  secondary: "次要",
+  unnecessary: "不必要",
+  unknown: "通用",
+};
+
+type TierProfile = {
+  matchKey: string;
+  /** Priority 1..=primaryThrough is labelled 主要. */
+  primaryThrough: number;
+  /** Priority 1..=secondaryThrough is labelled 次要; later rows are 不必要. */
+  secondaryThrough: number;
+  skills: SkillSeed[];
+};
+
+const SECT_PROFILES: TierProfile[] = [
+  {
+    matchKey: "凌波",
+    primaryThrough: 3,
+    secondaryThrough: 5,
+    skills: LINGBO_SKILLS,
+  },
+  {
+    matchKey: "女儿",
+    primaryThrough: 4,
+    secondaryThrough: 6,
+    skills: NVER_SKILLS,
+  },
+  {
+    matchKey: "地府",
+    primaryThrough: 3,
+    secondaryThrough: 6,
+    skills: DIFU_SKILLS,
+  },
+  {
+    matchKey: "化生",
+    primaryThrough: 3,
+    secondaryThrough: 6,
+    skills: HUASHENG_SKILLS,
+  },
+  {
+    matchKey: "龙宫",
+    primaryThrough: 3,
+    secondaryThrough: 6,
+    skills: LONGGONG_SKILLS,
+  },
 ];
+
+function tierFor(priority: number, profile: TierProfile): SkillTier {
+  if (priority <= profile.primaryThrough) return "primary";
+  if (priority <= profile.secondaryThrough) return "secondary";
+  return "unnecessary";
+}
 
 /** Definitions sorted by guide priority; unknown sects fall back to neutral OCR-slot labels. */
 export function getSkillCatalog(sect: string): SkillMeta[] {
   const profile = SECT_PROFILES.find((candidate) => sect.includes(candidate.matchKey));
-  if (profile) return profile.skills;
+  if (profile) {
+    return profile.skills.map((skill) => ({ ...skill, tier: tierFor(skill.priority, profile) }));
+  }
   return Array.from({ length: 7 }, (_, index) => {
     const slot = index + 1;
     return {
@@ -442,6 +496,7 @@ export function getSkillCatalog(sect: string): SkillMeta[] {
       iconKey: null,
       priority: slot,
       isMain: false,
+      tier: "unknown",
       focus: "通用",
       effect: "该门派的图标、名称和攻略顺序尚未内置，暂按截图读序显示",
     };

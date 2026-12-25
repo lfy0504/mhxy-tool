@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::game_data::{AUTO_SKILL_CAP, SKILL_SLOT_COUNT};
+use crate::skills::SkillTier;
 
 pub const DATA_VERSION: u32 = 1;
 
@@ -161,6 +162,8 @@ pub struct SkillPlan {
     /// 1 = upgrade first. The main skill is always priority 1 for a known sect profile.
     pub priority: u8,
     pub is_main: bool,
+    /// Daily-value grouping shown as the 主要 / 次要 / 不必要 tag.
+    pub tier: SkillTier,
     /// Short role label such as 核心输出 / 命中 / 防御.
     pub focus: String,
     /// One-line explanation from the guide/profile.
