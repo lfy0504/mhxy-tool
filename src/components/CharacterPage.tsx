@@ -279,12 +279,6 @@ function CharacterDashboard({
             currentLevel={active.level}
             onChange={(targetLevel) => onUpdate((character) => ({ ...character, targetLevel }))}
           />
-          <p className="hero-target-note">
-            <Target size={13} />
-            {active.targetLevel === active.level
-              ? "等级不变，本次只规划师门技能。"
-              : `再升 ${active.targetLevel - active.level} 级，并把 7 项技能补到上限。`}
-          </p>
         </div>
         </section>
 
