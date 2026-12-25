@@ -3442,7 +3442,8 @@ button:disabled {
   line-height: 1.5;
 }
 
-.form-field input {
+.form-field input,
+.form-field select {
   width: 100%;
   height: 36px;
   min-width: 0;
@@ -3452,6 +3453,7 @@ button:disabled {
   outline: none;
   color: #223b42;
   background: #fcf9f3;
+  font-family: inherit;
   font-size: 11.5px;
   transition:
     border-color 150ms ease,
@@ -3459,10 +3461,30 @@ button:disabled {
     background 150ms ease;
 }
 
-.form-field input:focus {
+.form-field input:focus,
+.form-field select:focus {
   border-color: #c9964e;
   background: #fffdf8;
   box-shadow: 0 0 0 3px rgba(198, 149, 77, 0.13);
+}
+
+.select-control {
+  position: relative;
+}
+
+.select-control select {
+  padding-right: 30px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.select-control > svg {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  color: #8c8f85;
+  pointer-events: none;
+  transform: translateY(-50%);
 }
 
 .form-field.is-emphasized input {

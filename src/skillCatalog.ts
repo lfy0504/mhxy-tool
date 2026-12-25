@@ -434,6 +434,29 @@ export const skillTierLabels: Record<SkillTier, string> = {
   unknown: "通用",
 };
 
+/** Built-in sect choices; `match` keeps OCR / older aliases usable. */
+export const SECT_OPTIONS = [
+  { name: "凌波城", match: "凌波" },
+  { name: "女儿村", match: "女儿" },
+  { name: "阴曹地府", match: "地府" },
+  { name: "化生寺", match: "化生" },
+  { name: "龙宫", match: "龙宫" },
+] as const;
+
+export function normalizeSectName(raw: string): string {
+  const trimmed = raw.trim();
+  return SECT_OPTIONS.find((option) => trimmed.includes(option.match))?.name ?? trimmed;
+}
+
+/**
+ * The initial plan maxes only the main skill plus the guide's core role skill
+ * (priority 2: core output, or core healing for 化生寺). Other primary-tagged
+ * utility skills stay at their current level.
+ */
+export function isStarterCoreSkill(skill: SkillMeta): boolean {
+  return skill.isMain || (skill.tier === "primary" && skill.priority === 2);
+}
+
 type TierProfile = {
   matchKey: string;
   /** Priority 1..=primaryThrough is labelled 主要. */

@@ -30,7 +30,12 @@ import {
   skillGateRequiredLevel,
   skillTargetFor,
 } from "../lib/format";
-import { getSkillCatalog, skillIcons, skillTierLabels } from "../skillCatalog";
+import {
+  getSkillCatalog,
+  isStarterCoreSkill,
+  skillIcons,
+  skillTierLabels,
+} from "../skillCatalog";
 import type {
   Character,
   OcrBusy,
@@ -452,8 +457,8 @@ function SkillsPanel({
   };
 
   const applyStarterPlan = () => {
-    const primarySlots = new Set(
-      skillCatalog.filter((skill) => skill.tier === "primary").map((skill) => skill.slot),
+    const upgradeSlots = new Set(
+      skillCatalog.filter(isStarterCoreSkill).map((skill) => skill.slot),
     );
     onUpdate((character) => {
       const nextLevel = Math.min(
@@ -464,7 +469,7 @@ function SkillsPanel({
       const nextTargets = Array.from({ length: 7 }, (_, index) => {
         const slot = index + 1;
         const currentLevel = character.skills.find((skill) => skill.slot === slot)?.level ?? 0;
-        return primarySlots.has(slot) ? Math.max(currentLevel, nextSkillTarget) : currentLevel;
+        return upgradeSlots.has(slot) ? Math.max(currentLevel, nextSkillTarget) : currentLevel;
       });
       const gateLevel = skillGateRequiredLevel(character.level, nextLevel);
       if (gateLevel !== null) {
@@ -515,7 +520,7 @@ function SkillsPanel({
             type="button"
             className="skills-starter-button"
             onClick={applyStarterPlan}
-            title={`初始方案：人物目标 ${starterTargetLevel} 级；带「主要」标签的技能目标 ${starterSkillTarget} 级${
+            title={`初始方案：人物目标 ${starterTargetLevel} 级；只把主技能和核心技能的目标设为 ${starterSkillTarget} 级${
               starterGateLevel !== null
                 ? `；为保证至少 5 项技能达到 ${starterGateLevel} 级升级门槛，会按攻略顺序补足其余技能`
                 : ""

@@ -1,6 +1,7 @@
-import { CircleAlert, Save, Trash2, X } from "lucide-react";
+import { ChevronDown, CircleAlert, Save, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { defaultTargetLevel, parseWholeNumber } from "../lib/format";
+import { normalizeSectName, SECT_OPTIONS } from "../skillCatalog";
 import type { Character } from "../types";
 
 function useEscape(onClose: () => void) {
@@ -24,13 +25,14 @@ export function EditCharacterDialog({
 }) {
   useEscape(onClose);
   const [name, setName] = useState(character.name);
-  const [sect, setSect] = useState(character.sect);
+  const [sect, setSect] = useState(() => normalizeSectName(character.sect));
   const [level, setLevel] = useState(String(character.level));
   const [upgradeExp, setUpgradeExp] = useState(String(character.upgradeExp));
   const [currentExp, setCurrentExp] = useState(String(character.currentExp));
   const [reserve, setReserve] = useState(String(character.reserve));
   const [cash, setCash] = useState(String(character.cash));
   const [error, setError] = useState<string | null>(null);
+  const sectIsKnown = SECT_OPTIONS.some((option) => option.name === sect);
 
   const onlyDigits = (value: string, setter: (value: string) => void) => {
     setter(value.replace(/\D/g, "").slice(0, 12));
@@ -45,7 +47,7 @@ export function EditCharacterDialog({
       return;
     }
     if (!trimmedSect) {
-      setError("请填写门派");
+      setError("请选择门派");
       return;
     }
     const parsedLevel = parseWholeNumber(level);
@@ -68,6 +70,9 @@ export function EditCharacterDialog({
     }
     const targetLevel =
       parsedLevel > character.targetLevel ? defaultTargetLevel(parsedLevel) : character.targetLevel;
+    // Per-skill targets are bound to the old sect's skill slots. When the sect changes,
+    // clear them so the new sect starts from the normal follow-level target.
+    const sectChanged = normalizeSectName(character.sect) !== trimmedSect;
     onSave({
       ...character,
       name: trimmedName,
@@ -78,6 +83,8 @@ export function EditCharacterDialog({
       reserve: parsedReserve,
       cash: parsedCash,
       targetLevel,
+      targetSkillMode: sectChanged ? "auto" : character.targetSkillMode,
+      skillTargets: sectChanged ? [] : character.skillTargets,
     });
   };
 
@@ -112,11 +119,26 @@ export function EditCharacterDialog({
             </label>
             <label className="form-field">
               <span>门派</span>
-              <input
-                value={sect}
-                maxLength={16}
-                onChange={(event) => setSect(event.target.value)}
-              />
+              <div className="select-control">
+                <select
+                  aria-label="门派"
+                  value={sect}
+                  onChange={(event) => setSect(event.target.value)}
+                >
+                  <option value="" disabled>
+                    请选择门派
+                  </option>
+                  {SECT_OPTIONS.map((option) => (
+                    <option key={option.name} value={option.name}>
+                      {option.name}
+                    </option>
+                  ))}
+                  {!sectIsKnown && sect !== "" && (
+                    <option value={sect}>{sect}（未内置）</option>
+                  )}
+                </select>
+                <ChevronDown size={15} aria-hidden="true" />
+              </div>
             </label>
           </div>
           <div className="form-grid three-columns">
