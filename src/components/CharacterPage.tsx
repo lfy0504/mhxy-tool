@@ -59,6 +59,7 @@ type DashboardProps = {
   onRecognize: (kind: OcrKind) => void;
   onPasteScreenshot: () => void;
   onEdit: () => void;
+  onNotify: (message: string) => void;
 };
 
 type CharacterPageProps = {
@@ -72,6 +73,7 @@ type CharacterPageProps = {
   onRecognize: (kind: OcrKind) => void;
   onPasteScreenshot: () => void;
   onEdit: () => void;
+  onNotify: (message: string) => void;
   onAdd: () => void;
   onDemo: () => void;
 };
@@ -196,6 +198,7 @@ function CharacterDashboard({
   onRecognize,
   onPasteScreenshot,
   onEdit,
+  onNotify,
 }: DashboardProps) {
   const planReady = plan !== null;
   const initial = Array.from(active.name)[0] || "角";
@@ -297,6 +300,7 @@ function CharacterDashboard({
           plan={plan}
           planReady={planReady}
           onUpdate={onUpdate}
+          onNotify={onNotify}
         />
         <aside className="detail-side" aria-label="截图识别与费用明细">
           <OcrImportPanel
@@ -383,11 +387,13 @@ function SkillsPanel({
   plan,
   planReady,
   onUpdate,
+  onNotify,
 }: {
   active: Character;
   plan: UpgradePlan | null;
   planReady: boolean;
   onUpdate: UpdateCharacter;
+  onNotify: (message: string) => void;
 }) {
   const skillCatalog = useMemo(() => getSkillCatalog(active.sect), [active.sect]);
   const fallbackSkillTarget = skillTargetFor(active);
@@ -404,13 +410,6 @@ function SkillsPanel({
   const mainTarget =
     plan?.mainSkillTarget ??
     (mainMeta ? Math.max(mainCurrent, requestedTargetFor(mainMeta.slot)) : null);
-  const mainNeedsCatchUp =
-    Boolean(
-      mainMeta &&
-        planReady &&
-        mainTarget !== null &&
-        mainTarget > requestedTargetFor(mainMeta.slot),
-    );
   const skillsBySlot = useMemo(
     () => new Map(plan?.skills.map((skill) => [skill.slot, skill]) ?? []),
     [plan],
@@ -419,6 +418,12 @@ function SkillsPanel({
   const starterGateLevel = skillGateRequiredLevel(active.level, active.targetLevel);
 
   const updateSkill = (slot: number, level: number) => {
+    const meta = skillCatalog.find((skill) => skill.slot === slot);
+    if (meta && mainMeta && mainTarget !== null && !meta.isMain && level > mainTarget) {
+      onNotify(
+        `「${meta.name}」当前等级 ${level} 级超过主技能「${mainMeta.name}」的 ${mainTarget} 级；主技能会自动补到 ${level} 级。`,
+      );
+    }
     onUpdate((character) => ({
       ...character,
       skills: character.skills.map((skill) =>
@@ -428,6 +433,12 @@ function SkillsPanel({
   };
 
   const updateSkillTarget = (slot: number, next: number) => {
+    const meta = skillCatalog.find((skill) => skill.slot === slot);
+    if (meta && mainMeta && mainTarget !== null && !meta.isMain && next > mainTarget) {
+      onNotify(
+        `「${meta.name}」目标 ${next} 级超过主技能「${mainMeta.name}」的 ${mainTarget} 级；其他技能不能高于主技能，实际目标按 ${mainTarget} 级计算。`,
+      );
+    }
     onUpdate((character) => {
       const sharedTarget = skillTargetFor(character);
       const targets = Array.from({ length: 7 }, (_, index) =>
@@ -524,17 +535,6 @@ function SkillsPanel({
         <span className="skills-edit-hint">等级与目标可直接改</span>
       </div>
 
-      {mainMeta && mainTarget !== null && (
-        <div className={`skill-cap-note ${mainNeedsCatchUp ? "is-warning" : ""}`}>
-          <ShieldCheck size={14} />
-          <span>
-            主技能「{mainMeta.name}」最终 <b>{mainTarget}</b> 级，其他技能不会高于它。
-            {mainNeedsCatchUp
-              ? ` 为压住较高的其他技能，主技能需先补到 ${mainTarget} 级。`
-              : ""}
-          </span>
-        </div>
-      )}
       {plan?.skillGate && (
         <div
           className={`skill-cap-note skill-gate-note ${

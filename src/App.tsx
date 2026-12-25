@@ -474,6 +474,7 @@ export default function App() {
             onRecognize={(kind) => void handleRecognize(kind)}
             onPasteScreenshot={() => void handlePasteScreenshot()}
             onEdit={() => setEditOpen(true)}
+            onNotify={(message) => showToast(message, "info")}
             onAdd={() => void handleAdd()}
             onDemo={() => void handleDemo()}
           />
