@@ -53,6 +53,8 @@ npm run tauri dev
 .\scripts\test.ps1      # 前端构建 + Rust 测试 + clippy
 ```
 
+不会开终端的话，直接双击项目根目录的 [`start-local-test.bat`](start-local-test.bat)：它会调用 `scripts\dev.ps1` 启动 Tauri 开发窗口，自动处理 Rust / MinGW 的 PATH；缺少 `node_modules` 时先执行 `npm install`，并会提示 1420 端口已被本地实例占用的情况。**这个脚本用于启动本地开发实例；自动化测试仍请运行 `scripts\test.ps1`。**
+
 前端单独检查与构建：
 
 ```powershell
