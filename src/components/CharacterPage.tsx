@@ -10,6 +10,7 @@ import {
   MapPin,
   Pencil,
   RefreshCw,
+  Save,
   ShieldCheck,
   Sparkles,
   Swords,
@@ -60,6 +61,8 @@ type DashboardProps = {
   onPasteScreenshot: () => void;
   onEdit: () => void;
   onNotify: (message: string) => void;
+  onSave: () => void;
+  saving: boolean;
 };
 
 type CharacterPageProps = {
@@ -74,6 +77,8 @@ type CharacterPageProps = {
   onPasteScreenshot: () => void;
   onEdit: () => void;
   onNotify: (message: string) => void;
+  onSave: () => void;
+  saving: boolean;
   onAdd: () => void;
   onDemo: () => void;
 };
@@ -199,6 +204,8 @@ function CharacterDashboard({
   onPasteScreenshot,
   onEdit,
   onNotify,
+  onSave,
+  saving,
 }: DashboardProps) {
   const planReady = plan !== null;
   const initial = Array.from(active.name)[0] || "角";
@@ -236,6 +243,21 @@ function CharacterDashboard({
                 <button type="button" className="hero-edit" onClick={onEdit}>
                   <Pencil size={13} />
                   编辑资料
+                </button>
+                <button
+                  type="button"
+                  className="hero-save"
+                  onClick={onSave}
+                  disabled={saving}
+                  aria-busy={saving}
+                  title="立即保存当前账号的计算状态：等级、经验、资源、技能等级、人物目标和各技能目标"
+                >
+                  {saving ? (
+                    <LoaderCircle size={13} className="spin" />
+                  ) : (
+                    <Save size={13} />
+                  )}
+                  {saving ? "保存中…" : "保存状态"}
                 </button>
               </div>
             </div>

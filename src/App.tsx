@@ -46,6 +46,7 @@ export default function App() {
   const [ocrStatus, setOcrStatus] = useState<OcrStatusMap>(emptyOcrStatus);
   const [ocrBusy, setOcrBusy] = useState<OcrBusy | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [manualSaving, setManualSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -122,29 +123,33 @@ export default function App() {
   }, [toast]);
 
   const queueSave = useCallback(
-    (nextCharacter: Character) => {
+    (nextCharacter: Character): Promise<boolean> => {
       pendingSaves.current += 1;
       setSaveState("saving");
-      const run = async () => {
+      const run = async (): Promise<boolean> => {
         try {
           await api.saveCharacter(nextCharacter);
           pendingSaves.current = Math.max(0, pendingSaves.current - 1);
           if (pendingSaves.current === 0) setSaveState("saved");
+          return true;
         } catch (error) {
           pendingSaves.current = Math.max(0, pendingSaves.current - 1);
           if (pendingSaves.current === 0) setSaveState("error");
           showToast(`保存失败：${errorText(error)}`, "error");
+          return false;
         }
       };
-      saveChain.current = saveChain.current.then(run, run);
+      const result = saveChain.current.then(run, run);
+      saveChain.current = result.then(() => undefined);
+      return result;
     },
     [showToast],
   );
 
   const applyLocalCharacter = useCallback(
-    (nextCharacter: Character, persist = true) => {
+    (nextCharacter: Character, persist = true): Promise<boolean> => {
       const current = dataRef.current;
-      if (!current) return;
+      if (!current) return Promise.resolve(false);
       const nextData: AppData = {
         ...current,
         selectedId: nextCharacter.id,
@@ -153,7 +158,7 @@ export default function App() {
         ),
       };
       applyData(nextData);
-      if (persist) queueSave(nextCharacter);
+      return persist ? queueSave(nextCharacter) : Promise.resolve(true);
     },
     [applyData, queueSave],
   );
@@ -169,6 +174,27 @@ export default function App() {
     },
     [applyLocalCharacter],
   );
+
+  const handleSaveNow = useCallback(async () => {
+    if (manualSaving) return;
+    const current = dataRef.current;
+    const existing = current?.characters.find(
+      (character) => character.id === current.selectedId,
+    );
+    if (!existing) {
+      showToast("当前没有可以保存的角色。", "info");
+      return;
+    }
+    setManualSaving(true);
+    try {
+      const saved = await applyLocalCharacter({ ...existing, updatedAt: Date.now() });
+      if (saved) {
+        showToast(`已保存「${existing.name || "当前账号"}」的计算状态。`, "success");
+      }
+    } finally {
+      setManualSaving(false);
+    }
+  }, [applyLocalCharacter, manualSaving, showToast]);
 
   const resetOcrStatus = useCallback(() => {
     setOcrStatus(emptyOcrStatus());
@@ -475,6 +501,8 @@ export default function App() {
             onPasteScreenshot={() => void handlePasteScreenshot()}
             onEdit={() => setEditOpen(true)}
             onNotify={(message) => showToast(message, "info")}
+            onSave={() => void handleSaveNow()}
+            saving={manualSaving}
             onAdd={() => void handleAdd()}
             onDemo={() => void handleDemo()}
           />
