@@ -51,12 +51,21 @@ export type SkillPlan = {
   reserveNeeded: number;
 };
 
+export type SkillGate = {
+  throughLevel: number;
+  requiredLevel: number;
+  requiredCount: number;
+  qualifiedCount: number;
+  met: boolean;
+};
+
 export type UpgradePlan = {
   targetLevel: number;
   currentLevel: number;
   skillTarget: number;
   skillTargetAuto: boolean;
   mainSkillTarget: number | null;
+  skillGate: SkillGate | null;
   characterExpNeeded: number;
   skillExpNeeded: number;
   totalExpNeeded: number;

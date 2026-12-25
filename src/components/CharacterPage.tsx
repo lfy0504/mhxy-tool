@@ -26,6 +26,8 @@ import {
   exactNumber,
   parseWholeNumber,
   percent,
+  SKILL_GATE_REQUIRED_COUNT,
+  skillGateRequiredLevel,
   skillTargetFor,
 } from "../lib/format";
 import { getSkillCatalog, skillIcons, skillTierLabels } from "../skillCatalog";
@@ -425,6 +427,7 @@ function SkillsPanel({
     Math.max(70, Math.ceil((active.level + 1) / 10) * 10),
   );
   const starterSkillTarget = Math.min(180, starterTargetLevel + 10);
+  const starterGateLevel = skillGateRequiredLevel(active.level, starterTargetLevel);
 
   const updateSkill = (slot: number, level: number) => {
     onUpdate((character) => ({
@@ -460,9 +463,20 @@ function SkillsPanel({
       const nextSkillTarget = Math.min(180, nextLevel + 10);
       const nextTargets = Array.from({ length: 7 }, (_, index) => {
         const slot = index + 1;
-        if (primarySlots.has(slot)) return nextSkillTarget;
-        return character.skills.find((skill) => skill.slot === slot)?.level ?? 0;
+        const currentLevel = character.skills.find((skill) => skill.slot === slot)?.level ?? 0;
+        return primarySlots.has(slot) ? Math.max(currentLevel, nextSkillTarget) : currentLevel;
       });
+      const gateLevel = skillGateRequiredLevel(character.level, nextLevel);
+      if (gateLevel !== null) {
+        let qualified = nextTargets.filter((target) => target >= gateLevel).length;
+        for (const meta of skillCatalog) {
+          if (qualified >= SKILL_GATE_REQUIRED_COUNT) break;
+          const index = meta.slot - 1;
+          if (nextTargets[index] >= gateLevel) continue;
+          nextTargets[index] = gateLevel;
+          qualified += 1;
+        }
+      }
       return {
         ...character,
         targetLevel: nextLevel,
@@ -501,7 +515,11 @@ function SkillsPanel({
             type="button"
             className="skills-starter-button"
             onClick={applyStarterPlan}
-            title={`初始方案：人物目标 ${starterTargetLevel} 级；带「主要」标签的技能目标 ${starterSkillTarget} 级，其余技能保持当前等级`}
+            title={`初始方案：人物目标 ${starterTargetLevel} 级；带「主要」标签的技能目标 ${starterSkillTarget} 级${
+              starterGateLevel !== null
+                ? `；为保证至少 5 项技能达到 ${starterGateLevel} 级升级门槛，会按攻略顺序补足其余技能`
+                : ""
+            }`}
           >
             <Sparkles size={12} />
             初始方案
@@ -530,6 +548,37 @@ function SkillsPanel({
             {mainNeedsCatchUp
               ? ` 为压住较高的其他技能，主技能需先补到 ${mainTarget} 级。`
               : ""}
+          </span>
+        </div>
+      )}
+      {plan?.skillGate && (
+        <div
+          className={`skill-cap-note skill-gate-note ${
+            plan.skillGate.met ? "" : "is-warning"
+          }`}
+          role={plan.skillGate.met ? undefined : "status"}
+        >
+          {plan.skillGate.met ? <ShieldCheck size={14} /> : <CircleAlert size={14} />}
+          <span>
+            {plan.skillGate.met ? (
+              <>
+                升级门槛已满足：升至 {plan.skillGate.throughLevel} 级前，需要至少{" "}
+                {plan.skillGate.requiredCount} 项师门技能达到{" "}
+                <b>{plan.skillGate.requiredLevel}</b> 级；当前方案{" "}
+                <b>{plan.skillGate.qualifiedCount}</b> 项达标。
+              </>
+            ) : (
+              <>
+                升级门槛未满足：升至 {plan.skillGate.throughLevel} 级前，至少{" "}
+                {plan.skillGate.requiredCount} 项师门技能需要达到{" "}
+                <b>{plan.skillGate.requiredLevel}</b> 级；当前方案只有{" "}
+                <b>{plan.skillGate.qualifiedCount}</b> 项达标，还差{" "}
+                <b>{plan.skillGate.requiredCount - plan.skillGate.qualifiedCount}</b>{" "}
+                项。请至少把{" "}
+                {plan.skillGate.requiredCount - plan.skillGate.qualifiedCount} 项技能目标提高到{" "}
+                {plan.skillGate.requiredLevel} 级。
+              </>
+            )}
           </span>
         </div>
       )}

@@ -190,6 +190,19 @@ pub struct SkillPlan {
     pub reserve_needed: u64,
 }
 
+/// The character-level gate inside the 20–120 window: at least five sect skills
+/// must reach a required level before the character can cross the next level-up.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillGate {
+    /// Highest constrained character level in this plan (capped at 120).
+    pub through_level: u32,
+    pub required_level: u32,
+    pub required_count: u32,
+    pub qualified_count: u32,
+    pub met: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct UpgradePlan {
@@ -200,6 +213,7 @@ pub struct UpgradePlan {
     /// Final target of the main skill. It is raised to at least the highest current
     /// non-main skill, because other skills may never be higher than the main skill.
     pub main_skill_target: Option<u32>,
+    pub skill_gate: Option<SkillGate>,
     pub character_exp_needed: u64,
     pub skill_exp_needed: u64,
     pub total_exp_needed: u64,

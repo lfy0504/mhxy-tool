@@ -2,8 +2,27 @@ use crate::game_data::{
     AUTO_SKILL_CAP, AUTO_SKILL_OFFSET, LEVEL_EXP, MAX_CHARACTER_LEVEL, MAX_SKILL_LEVEL, SKILL_COST,
     SKILL_SLOT_COUNT,
 };
-use crate::models::{Character, SkillPlan, SkillTargetMode, UpgradePlan};
+use crate::models::{Character, SkillGate, SkillPlan, SkillTargetMode, UpgradePlan};
 use crate::skills::{definitions_for_sect, SkillTier};
+
+pub const SKILL_GATE_REQUIRED_COUNT: u32 = 5;
+
+/// Skill level needed before the next level-up while the character is in the 20–120 window.
+///
+/// The game applies the requirement at each pre-upgrade character level `L`:
+/// `required = L - floor(L / 5) - 10`. The requirement is non-decreasing, so a plan needs
+/// the threshold at the last constrained pre-upgrade level. Examples for reaching a target:
+/// 50→30, 69→45, 89→61, 109→77, 120→86, 121→86. Reaching 20 has no gate yet;
+/// entering 21 is the first checked step.
+pub fn skill_gate_required_level(current_level: u32, target_level: u32) -> Option<u32> {
+    if current_level >= 120 || target_level <= current_level || target_level <= 20 {
+        return None;
+    }
+    let first_pre_upgrade_level = current_level.max(20);
+    let last_pre_upgrade_level = target_level.saturating_sub(1).min(120);
+    (first_pre_upgrade_level <= last_pre_upgrade_level)
+        .then_some(last_pre_upgrade_level - last_pre_upgrade_level / 5 - 10)
+}
 
 /// Build a complete, side-effect-free upgrade plan from the numbers currently held for a character.
 ///
@@ -149,6 +168,20 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
 
     let skill_exp_needed: u64 = skills.iter().map(|skill| skill.exp_needed).sum();
     let skill_reserve_needed: u64 = skills.iter().map(|skill| skill.reserve_needed).sum();
+    let skill_gate =
+        skill_gate_required_level(character.level, character.target_level).map(|required_level| {
+            let qualified_count = skills
+                .iter()
+                .filter(|skill| skill.effective_target >= required_level)
+                .count() as u32;
+            SkillGate {
+                through_level: character.target_level.min(120),
+                required_level,
+                required_count: SKILL_GATE_REQUIRED_COUNT,
+                qualified_count,
+                met: qualified_count >= SKILL_GATE_REQUIRED_COUNT,
+            }
+        });
     let total_exp_needed = character_exp_needed.saturating_add(skill_exp_needed);
     let exp_shortfall = total_exp_needed.saturating_sub(character.current_exp);
     let exp_surplus = character.current_exp.saturating_sub(total_exp_needed);
@@ -162,6 +195,7 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
         skill_target_auto: character.target_skill_mode == SkillTargetMode::Auto
             && character.skill_targets.is_empty(),
         main_skill_target,
+        skill_gate,
         character_exp_needed,
         skill_exp_needed,
         total_exp_needed,
@@ -513,6 +547,67 @@ mod tests {
 
         character.skill_targets = vec![80, 80, 80, 80, 80, 80, 181];
         assert!(calculate_plan(&character).unwrap_err().contains("180"));
+    }
+
+    #[test]
+    fn skill_gate_uses_the_last_constrained_pre_upgrade_level() {
+        let cases = [
+            (10, 50, Some(30)),
+            (10, 69, Some(45)),
+            (10, 89, Some(61)),
+            (10, 109, Some(77)),
+            (10, 120, Some(86)),
+            (10, 121, Some(86)),
+            (20, 50, Some(30)),
+            (55, 70, Some(46)),
+            (10, 19, None),
+            (10, 20, None),
+            (10, 21, Some(6)),
+            (120, 130, None),
+            (121, 130, None),
+        ];
+        for (current_level, target_level, expected) in cases {
+            assert_eq!(
+                skill_gate_required_level(current_level, target_level),
+                expected,
+                "{current_level} → {target_level}"
+            );
+        }
+    }
+
+    #[test]
+    fn upgrade_plan_reports_the_skill_gate_and_missing_count() {
+        let mut character = sample();
+        character.target_level = 70;
+        character.target_skill_mode = SkillTargetMode::Custom;
+        // Three primary skills at 80, the rest at their current levels.
+        character.skill_targets = vec![20, 30, 40, 80, 80, 40, 80];
+        let plan = calculate_plan(&character).unwrap();
+        let gate = plan.skill_gate.expect("70 级需要技能门槛");
+        assert_eq!(gate.through_level, 70);
+        assert_eq!(gate.required_level, 46);
+        assert_eq!(gate.required_count, 5);
+        assert_eq!(gate.qualified_count, 3);
+        assert!(!gate.met);
+
+        // Raise the next two skills in guide order (啸傲 and 诛魔) to the threshold.
+        character.skill_targets = vec![20, 30, 46, 80, 80, 46, 80];
+        let plan = calculate_plan(&character).unwrap();
+        let gate = plan.skill_gate.expect("70 级需要技能门槛");
+        assert_eq!(gate.qualified_count, 5);
+        assert!(gate.met);
+        assert_eq!(plan.skill_exp_needed, 10_971_611);
+        assert_eq!(plan.skill_reserve_needed, 4_114_330);
+        assert_eq!(plan.total_exp_needed, 29_263_025);
+    }
+
+    #[test]
+    fn skill_gate_is_absent_for_targets_below_twenty() {
+        let mut character = sample();
+        character.level = 10;
+        character.target_level = 19;
+        let plan = calculate_plan(&character).unwrap();
+        assert!(plan.skill_gate.is_none());
     }
 
     #[test]
