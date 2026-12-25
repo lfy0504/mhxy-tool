@@ -32,6 +32,18 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
             character.custom_skill_target
         }
     };
+    if !character.skill_targets.is_empty() {
+        if character.skill_targets.len() != SKILL_SLOT_COUNT {
+            return Err(format!("单项技能目标需要 {SKILL_SLOT_COUNT} 项"));
+        }
+        if character
+            .skill_targets
+            .iter()
+            .any(|target| *target > MAX_SKILL_LEVEL)
+        {
+            return Err(format!("技能目标不能超过 {MAX_SKILL_LEVEL} 级"));
+        }
+    }
 
     if character.skills.len() != SKILL_SLOT_COUNT {
         return Err(format!("需要 {SKILL_SLOT_COUNT} 项师门技能等级"));
@@ -62,10 +74,19 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
         .map(|skill| skill.level)
         .max()
         .unwrap_or(0);
-    let has_main_skill = definitions.iter().any(|definition| definition.is_main);
+    let requested_target_for_slot = |slot: u8| -> u32 {
+        if character.skill_targets.len() == SKILL_SLOT_COUNT {
+            character.skill_targets[slot as usize - 1]
+        } else {
+            skill_target
+        }
+    };
     // 其他技能不能高于主技能。若截图/手填数据里已有技能超过主技能，先把主技能补到那个等级；
-    // 同时主技能本身的目标也不能低于最高当前技能。
-    let main_skill_target = has_main_skill.then(|| skill_target.max(highest_current_level));
+    // 同时主技能本身的目标也不能低于最高当前技能。每个技能都可以有自己的目标等级。
+    let main_skill_target = definitions
+        .iter()
+        .find(|definition| definition.is_main)
+        .map(|definition| requested_target_for_slot(definition.slot).max(highest_current_level));
 
     let mut skills: Vec<SkillPlan> = character
         .skills
@@ -75,13 +96,14 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
                 .iter()
                 .find(|definition| definition.slot == skill.slot);
             let is_main = definition.is_some_and(|definition| definition.is_main);
+            let requested_target = requested_target_for_slot(skill.slot);
             let effective_target = if is_main {
-                main_skill_target.unwrap_or(skill_target)
+                main_skill_target.unwrap_or(requested_target)
             } else {
                 // 有主技能时，任何其他技能的最终目标都被主技能压住；没有门派档案时按通用规则。
                 skill
                     .level
-                    .max(skill_target)
+                    .max(requested_target)
                     .min(main_skill_target.unwrap_or(MAX_SKILL_LEVEL))
             }
             .max(skill.level);
@@ -114,6 +136,7 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
                     .map(|definition| definition.effect.to_string())
                     .unwrap_or_else(|| "该门派的技能档案尚未内置".to_string()),
                 current_level: skill.level,
+                requested_target,
                 effective_target,
                 levels_gained: effective_target - skill.level,
                 exp_needed,
@@ -136,7 +159,8 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
         target_level: character.target_level,
         current_level: character.level,
         skill_target,
-        skill_target_auto: character.target_skill_mode == SkillTargetMode::Auto,
+        skill_target_auto: character.target_skill_mode == SkillTargetMode::Auto
+            && character.skill_targets.is_empty(),
         main_skill_target,
         character_exp_needed,
         skill_exp_needed,
@@ -410,6 +434,85 @@ mod tests {
         assert_eq!(plan.skill_exp_needed, 4_616_640_002);
         assert_eq!(plan.skill_reserve_needed, 1_488_215_688);
         assert_eq!(plan.total_exp_needed, 13_813_834_642);
+    }
+
+    #[test]
+    fn per_skill_targets_raise_only_the_chosen_skills() {
+        let mut character = sample();
+        character.target_level = 70;
+        character.target_skill_mode = SkillTargetMode::Custom;
+        // Visual slot order: only the three primary-tagged skills (slots 4, 5 and 7) move to 80;
+        // the other four stay at their current levels.
+        character.skill_targets = vec![20, 30, 40, 80, 80, 40, 80];
+        let plan = calculate_plan(&character).unwrap();
+
+        assert_eq!(
+            plan.skills
+                .iter()
+                .map(|skill| skill.requested_target)
+                .collect::<Vec<_>>(),
+            vec![80, 80, 80, 40, 40, 20, 30]
+        );
+        assert_eq!(
+            plan.skills
+                .iter()
+                .map(|skill| skill.effective_target)
+                .collect::<Vec<_>>(),
+            vec![80, 80, 80, 40, 40, 20, 30]
+        );
+        assert_eq!(
+            plan.skills
+                .iter()
+                .map(|skill| skill.levels_gained)
+                .collect::<Vec<_>>(),
+            vec![15, 15, 21, 0, 0, 0, 0]
+        );
+        assert_eq!(plan.main_skill_target, Some(80));
+        assert_eq!(plan.skill_exp_needed, 10_573_219);
+        assert_eq!(plan.skill_reserve_needed, 3_964_938);
+        assert_eq!(plan.total_exp_needed, 28_864_633);
+        assert!(!plan.skill_target_auto);
+    }
+
+    #[test]
+    fn a_single_target_above_the_main_cap_is_clamped_but_still_reported() {
+        let mut character = sample();
+        character.target_level = 55;
+        character.target_skill_mode = SkillTargetMode::Custom;
+        // 武神显圣 (slot 1, non-main) asks for 90 while the main skill keeps its own target at 70.
+        character.skill_targets = vec![90, 65, 65, 65, 70, 65, 65];
+        let plan = calculate_plan(&character).unwrap();
+
+        let wushen = plan
+            .skills
+            .iter()
+            .find(|skill| skill.name == "武神显圣")
+            .unwrap();
+        assert_eq!(wushen.requested_target, 90);
+        assert_eq!(wushen.effective_target, 70);
+        assert_eq!(plan.main_skill_target, Some(70));
+        assert_eq!(
+            plan.skills
+                .iter()
+                .map(|skill| skill.effective_target)
+                .collect::<Vec<_>>(),
+            vec![70, 65, 65, 65, 65, 70, 65]
+        );
+        for skill in plan.skills.iter().filter(|skill| !skill.is_main) {
+            assert!(skill.effective_target <= 70);
+        }
+    }
+
+    #[test]
+    fn malformed_per_skill_targets_are_rejected() {
+        let mut character = sample();
+        character.skill_targets = vec![80, 80];
+        assert!(calculate_plan(&character)
+            .unwrap_err()
+            .contains("单项技能目标需要 7 项"));
+
+        character.skill_targets = vec![80, 80, 80, 80, 80, 80, 181];
+        assert!(calculate_plan(&character).unwrap_err().contains("180"));
     }
 
     #[test]

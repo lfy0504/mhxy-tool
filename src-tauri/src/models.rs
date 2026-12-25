@@ -40,6 +40,10 @@ pub struct Character {
     pub target_skill_mode: SkillTargetMode,
     /// Used when `target_skill_mode` is `Custom`, allowing post-ascension plans up to 180.
     pub custom_skill_target: u32,
+    /// Optional per-skill targets in visual-slot order (slot 1 at index 0).
+    /// Empty means every skill falls back to `target_skill_mode` / `custom_skill_target`.
+    #[serde(default)]
+    pub skill_targets: Vec<u32>,
     pub created_at: u64,
     pub updated_at: u64,
 }
@@ -61,6 +65,7 @@ impl Character {
             target_level: 69,
             target_skill_mode: SkillTargetMode::Auto,
             custom_skill_target: AUTO_SKILL_CAP,
+            skill_targets: Vec::new(),
             created_at: now,
             updated_at: now,
         }
@@ -88,6 +93,7 @@ impl Character {
             target_level: 69,
             target_skill_mode: SkillTargetMode::Auto,
             custom_skill_target: AUTO_SKILL_CAP,
+            skill_targets: Vec::new(),
             created_at: now,
             updated_at: now,
         }
@@ -107,6 +113,13 @@ impl Character {
         self.custom_skill_target = self
             .custom_skill_target
             .min(crate::game_data::MAX_SKILL_LEVEL);
+        if self.skill_targets.len() == SKILL_SLOT_COUNT {
+            for target in &mut self.skill_targets {
+                *target = (*target).min(crate::game_data::MAX_SKILL_LEVEL);
+            }
+        } else {
+            self.skill_targets.clear();
+        }
         self.skills.sort_by_key(|skill| skill.slot);
         self.skills
             .retain(|skill| (1..=SKILL_SLOT_COUNT as u8).contains(&skill.slot));
@@ -169,6 +182,8 @@ pub struct SkillPlan {
     /// One-line explanation from the guide/profile.
     pub effect: String,
     pub current_level: u32,
+    /// The target chosen for this skill before the main-skill cap is applied.
+    pub requested_target: u32,
     pub effective_target: u32,
     pub levels_gained: u32,
     pub exp_needed: u64,

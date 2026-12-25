@@ -8,9 +8,7 @@ import {
   Info,
   LoaderCircle,
   MapPin,
-  Minus,
   Pencil,
-  Plus,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -353,6 +351,38 @@ function SkillField({
   );
 }
 
+function SkillTargetField({
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  ariaLabel: string;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  return (
+    <input
+      className="skill-target-edit-input"
+      inputMode="numeric"
+      aria-label={ariaLabel}
+      value={draft}
+      title="单独设置目标等级（0–180），主技能上限规则仍然生效"
+      onChange={(event) => {
+        const digits = event.target.value.replace(/\D/g, "").slice(0, 3);
+        setDraft(digits);
+        const parsed = parseWholeNumber(digits);
+        if (parsed !== null && parsed <= 180) onChange(parsed);
+      }}
+      onBlur={() => setDraft(String(value))}
+    />
+  );
+}
+
 function SkillsPanel({
   active,
   plan,
@@ -364,25 +394,37 @@ function SkillsPanel({
   planReady: boolean;
   onUpdate: UpdateCharacter;
 }) {
-  const isAuto = active.targetSkillMode === "auto";
-  const displayedTarget = skillTargetFor(active);
-  const [targetDraft, setTargetDraft] = useState(String(displayedTarget));
-  useEffect(() => {
-    setTargetDraft(String(displayedTarget));
-  }, [displayedTarget]);
   const skillCatalog = useMemo(() => getSkillCatalog(active.sect), [active.sect]);
+  const fallbackSkillTarget = skillTargetFor(active);
+  const hasIndividualTargets = active.skillTargets?.length === 7;
+  const isAuto = active.targetSkillMode === "auto" && !hasIndividualTargets;
+  const requestedTargetFor = (slot: number) =>
+    hasIndividualTargets
+      ? clamp(active.skillTargets[slot - 1] ?? fallbackSkillTarget, 0, 180)
+      : fallbackSkillTarget;
   const mainMeta = skillCatalog.find((skill) => skill.isMain) ?? null;
   const mainCurrent = mainMeta
     ? (active.skills.find((skill) => skill.slot === mainMeta.slot)?.level ?? 0)
     : 0;
   const mainTarget =
-    plan?.mainSkillTarget ?? (mainMeta ? Math.max(mainCurrent, displayedTarget) : null);
+    plan?.mainSkillTarget ??
+    (mainMeta ? Math.max(mainCurrent, requestedTargetFor(mainMeta.slot)) : null);
   const mainNeedsCatchUp =
-    Boolean(mainMeta && planReady && mainTarget !== null && mainTarget > displayedTarget);
+    Boolean(
+      mainMeta &&
+        planReady &&
+        mainTarget !== null &&
+        mainTarget > requestedTargetFor(mainMeta.slot),
+    );
   const skillsBySlot = useMemo(
     () => new Map(plan?.skills.map((skill) => [skill.slot, skill]) ?? []),
     [plan],
   );
+  const starterTargetLevel = Math.min(
+    175,
+    Math.max(70, Math.ceil((active.level + 1) / 10) * 10),
+  );
+  const starterSkillTarget = Math.min(180, starterTargetLevel + 10);
 
   const updateSkill = (slot: number, level: number) => {
     onUpdate((character) => ({
@@ -393,12 +435,42 @@ function SkillsPanel({
     }));
   };
 
-  const setManualSkillTarget = (next: number) => {
-    onUpdate((character) => ({
-      ...character,
-      targetSkillMode: "custom",
-      customSkillTarget: clamp(next, 0, 180),
-    }));
+  const updateSkillTarget = (slot: number, next: number) => {
+    onUpdate((character) => {
+      const sharedTarget = skillTargetFor(character);
+      const targets = Array.from({ length: 7 }, (_, index) =>
+        character.skillTargets?.length === 7
+          ? (character.skillTargets[index] ?? sharedTarget)
+          : sharedTarget,
+      );
+      targets[slot - 1] = clamp(next, 0, 180);
+      return { ...character, targetSkillMode: "custom", skillTargets: targets };
+    });
+  };
+
+  const applyStarterPlan = () => {
+    const primarySlots = new Set(
+      skillCatalog.filter((skill) => skill.tier === "primary").map((skill) => skill.slot),
+    );
+    onUpdate((character) => {
+      const nextLevel = Math.min(
+        175,
+        Math.max(70, Math.ceil((character.level + 1) / 10) * 10),
+      );
+      const nextSkillTarget = Math.min(180, nextLevel + 10);
+      const nextTargets = Array.from({ length: 7 }, (_, index) => {
+        const slot = index + 1;
+        if (primarySlots.has(slot)) return nextSkillTarget;
+        return character.skills.find((skill) => skill.slot === slot)?.level ?? 0;
+      });
+      return {
+        ...character,
+        targetLevel: nextLevel,
+        targetSkillMode: "custom",
+        customSkillTarget: nextSkillTarget,
+        skillTargets: nextTargets,
+      };
+    });
   };
 
   return (
@@ -413,7 +485,11 @@ function SkillsPanel({
             type="button"
             className={`skills-follow-button ${isAuto ? "is-active" : ""}`}
             onClick={() =>
-              onUpdate((character) => ({ ...character, targetSkillMode: "auto" }))
+              onUpdate((character) => ({
+                ...character,
+                targetSkillMode: "auto",
+                skillTargets: [],
+              }))
             }
             aria-pressed={isAuto}
             title="跟随人物等级：技能目标 = 目标等级 + 10，封顶 150"
@@ -421,48 +497,15 @@ function SkillsPanel({
             <RefreshCw size={12} />
             跟随等级
           </button>
-          <div
-            className="skills-target-stepper"
-            role="group"
-            aria-label="手动设置师门技能目标等级"
+          <button
+            type="button"
+            className="skills-starter-button"
+            onClick={applyStarterPlan}
+            title={`初始方案：人物目标 ${starterTargetLevel} 级；带「主要」标签的技能目标 ${starterSkillTarget} 级，其余技能保持当前等级`}
           >
-            <button
-              type="button"
-              className="skills-target-step"
-              onClick={() => setManualSkillTarget(displayedTarget - 1)}
-              disabled={displayedTarget <= 0}
-              aria-label="技能目标等级减一"
-            >
-              <Minus size={14} />
-            </button>
-            <label className="skills-target-field">
-              <span>技能目标</span>
-              <input
-                className="skills-target-input"
-                inputMode="numeric"
-                aria-label="技能目标等级"
-                value={targetDraft}
-                onChange={(event) => {
-                  const digits = event.target.value.replace(/\D/g, "").slice(0, 3);
-                  setTargetDraft(digits);
-                  const parsed = parseWholeNumber(digits);
-                  if (parsed !== null && parsed <= 180) setManualSkillTarget(parsed);
-                }}
-                onBlur={() => setTargetDraft(String(displayedTarget))}
-                title="手动设置师门技能目标等级（0–180），主技能上限规则仍然生效"
-              />
-              <span>级</span>
-            </label>
-            <button
-              type="button"
-              className="skills-target-step"
-              onClick={() => setManualSkillTarget(displayedTarget + 1)}
-              disabled={displayedTarget >= 180}
-              aria-label="技能目标等级加一"
-            >
-              <Plus size={14} />
-            </button>
-          </div>
+            <Sparkles size={12} />
+            初始方案
+          </button>
         </div>
       </div>
 
@@ -476,7 +519,7 @@ function SkillsPanel({
             <>当前门派尚未内置图标与攻略，按截图读序显示。</>
           )}
         </p>
-        <span className="skills-edit-hint">数字可直接改</span>
+        <span className="skills-edit-hint">等级与目标可直接改</span>
       </div>
 
       {mainMeta && mainTarget !== null && (
@@ -501,15 +544,20 @@ function SkillsPanel({
           const achieved = planReady && skillPlan && skillPlan.levelsGained === 0;
           const iconSrc = meta.iconKey ? skillIcons[meta.iconKey] : undefined;
           const tierLabel = skillTierLabels[meta.tier];
+          const requestedTarget = requestedTargetFor(meta.slot);
           const fallbackTarget =
-            meta.isMain && mainTarget !== null ? mainTarget : displayedTarget;
+            meta.isMain && mainTarget !== null ? mainTarget : requestedTarget;
+          const effectiveTarget = skillPlan?.effectiveTarget ?? fallbackTarget;
+          const capped = requestedTarget > effectiveTarget;
           return (
             <div
               key={meta.slot}
               className={`skill-tile tier-${meta.tier} ${meta.isMain ? "is-main" : ""} ${
                 achieved ? "is-achieved" : ""
               }`}
-              title={`${tierLabel}技能｜攻略优先级 ${meta.priority}｜${meta.name}：${meta.effect}`}
+              title={`${tierLabel}技能｜攻略优先级 ${meta.priority}｜${meta.name}：${meta.effect}${
+                capped ? `；受主技能上限约束，当前实际目标为 ${effectiveTarget} 级` : ""
+              }`}
             >
               <div className="skill-tile-top">
                 <span className="skill-rank">{String(meta.priority).padStart(2, "0")}</span>
@@ -542,19 +590,32 @@ function SkillsPanel({
                   ariaLabel={`${meta.name}当前等级`}
                 />
                 <span>级</span>
-                <em>→ {skillPlan?.effectiveTarget ?? fallbackTarget}</em>
+                <em>→ {effectiveTarget}</em>
               </div>
               <div className="skill-destination">
+                <label
+                  className={`skill-target-edit ${capped ? "is-capped" : ""}`}
+                  title={
+                    capped
+                      ? `已设置目标 ${requestedTarget} 级，但其他技能不能高于主技能，当前实际目标为 ${effectiveTarget} 级`
+                      : `单独设置${meta.name}的目标等级`
+                  }
+                >
+                  <span>目标</span>
+                  <SkillTargetField
+                    value={requestedTarget}
+                    onChange={(target) => updateSkillTarget(meta.slot, target)}
+                    ariaLabel={`${meta.name}目标等级`}
+                  />
+                  <span>级</span>
+                </label>
                 {achieved ? (
-                  <>
-                    <Check size={12} />
-                    已到目标 {skillPlan.effectiveTarget} 级
-                  </>
+                  <b className="skill-done-mark">
+                    <Check size={11} />
+                    已达成
+                  </b>
                 ) : (
-                  <>
-                    <span>目标 {skillPlan?.effectiveTarget ?? fallbackTarget} 级</span>
-                    <b>+{skillPlan?.levelsGained ?? "…"}</b>
-                  </>
+                  <b>+{skillPlan?.levelsGained ?? "…"}</b>
                 )}
               </div>
             </div>
@@ -778,14 +839,7 @@ function BillPanel({
               label={`人物升级（${plan.targetLevel - plan.currentLevel} 级）`}
               value={plan.characterExpNeeded}
             />
-            <BillRow
-              label={
-                plan.mainSkillTarget !== null && plan.mainSkillTarget > plan.skillTarget
-                  ? `七项技能（主技能补至 ${plan.mainSkillTarget} 级）`
-                  : `七项技能（至 ${plan.skillTarget} 级）`
-              }
-              value={plan.skillExpNeeded}
-            />
+            <BillRow label="七项技能（按各卡片目标）" value={plan.skillExpNeeded} />
             <BillRow label="所需经验合计" value={plan.totalExpNeeded} strong divider />
             <BillRow label="现有可用经验" value={plan.expOwned} muted minus />
             <BillResult

@@ -18,6 +18,8 @@ export type Character = {
   targetLevel: number;
   targetSkillMode: SkillTargetMode;
   customSkillTarget: number;
+  /** Optional per-skill targets in visual-slot order; empty means use the shared skill target. */
+  skillTargets: number[];
   createdAt: number;
   updatedAt: number;
 };
@@ -42,6 +44,7 @@ export type SkillPlan = {
   focus: string;
   effect: string;
   currentLevel: number;
+  requestedTarget: number;
   effectiveTarget: number;
   levelsGained: number;
   expNeeded: number;

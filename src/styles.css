@@ -1481,79 +1481,35 @@ button:disabled {
   color: #ae7934;
 }
 
-.skills-target-stepper {
-  display: flex;
+.skills-starter-button {
+  display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 1px;
-  padding: 2px;
-  border: 1px solid #e3d8c5;
-  border-radius: 9px;
-  background: #fbf6ec;
-}
-
-.skills-target-step {
-  display: grid;
-  width: 22px;
-  height: 23px;
-  padding: 0;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  color: #8f7750;
-  background: transparent;
+  gap: 4px;
+  padding: 4px 7px;
+  border: 1px solid #dec59d;
+  border-radius: 8px;
+  color: #7e5623;
+  background: #fcf2e2;
   cursor: pointer;
-  transition:
-    background 140ms ease,
-    color 140ms ease;
-}
-
-.skills-target-step:hover:not(:disabled) {
-  color: #754d1e;
-  background: #f4e5cc;
-}
-
-.skills-target-step:disabled {
-  opacity: 0.28;
-  cursor: default;
-}
-
-.skills-target-field {
-  display: flex;
-  align-items: baseline;
-  gap: 2px;
-  padding: 0 4px;
-  color: #87877d;
-  font-size: 8.5px;
-  line-height: 1.3;
-  white-space: nowrap;
-}
-
-.skills-target-input {
-  width: 31px;
-  padding: 0 1px 1px;
-  border: 0;
-  border-bottom: 1px solid #d9c7a9;
-  border-radius: 0;
-  outline: none;
-  color: #8e5a1e;
-  background: transparent;
-  font-family: var(--font-numeric);
-  font-size: 15px;
+  font-size: 10px;
   font-weight: 700;
-  line-height: 1.2;
-  text-align: center;
+  line-height: 1.35;
+  white-space: nowrap;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    background 140ms ease;
 }
 
-.skills-target-input:focus {
-  border-bottom-color: #b07b39;
-  color: #6c4313;
-  background: #fff7e8;
+.skills-starter-button:hover {
+  border-color: #c9a064;
+  color: #6d4417;
+  background: #fbe8c9;
 }
 
-.skills-target-field > span:last-child {
-  color: #929185;
-  font-size: 9px;
+.skills-starter-button svg {
+  color: #ac7830;
 }
 
 .skills-toolbar {
@@ -1929,25 +1885,64 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 2px;
-  min-height: 13px;
+  min-height: 16px;
   margin-top: 4px;
   overflow: hidden;
   color: #838981;
-  font-size: 7.5px;
+  font-size: 8px;
   line-height: 1.4;
   white-space: nowrap;
 }
 
-.skill-destination span {
-  overflow: hidden;
+.skill-target-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
   color: #80867f;
-  text-overflow: ellipsis;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.skill-target-edit > span {
+  flex: 0 0 auto;
+}
+
+.skill-target-edit-input {
+  width: 25px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid #d8c7a9;
+  border-radius: 0;
+  outline: none;
+  color: #aa7737;
+  background: transparent;
+  font-family: var(--font-numeric);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.skill-target-edit-input:focus {
+  border-bottom-color: #b07b39;
+  color: #7a4b1c;
+  background: #fff7e8;
+}
+
+.skill-target-edit.is-capped .skill-target-edit-input {
+  border-bottom-color: #d59365;
+  color: #ad5731;
 }
 
 .skill-destination b {
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  gap: 1px;
   color: #aa7737;
   font-family: var(--font-mono);
+  font-size: 8px;
   font-weight: 700;
 }
 
@@ -1957,25 +1952,38 @@ button:disabled {
   height: 10px;
 }
 
+.skill-done-mark {
+  color: #2d7665 !important;
+  font-family: var(--font-body) !important;
+  font-weight: 600 !important;
+}
+
 .skill-tile.is-main .skill-destination,
-.skill-tile.is-main .skill-destination span {
+.skill-tile.is-main .skill-target-edit {
   color: #aebfba;
+}
+
+.skill-tile.is-main .skill-target-edit-input {
+  border-bottom-color: rgba(232, 193, 134, 0.45);
+  color: #e8c186;
+}
+
+.skill-tile.is-main .skill-target-edit-input:focus {
+  color: #ffe2b3;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.skill-tile.is-main .skill-target-edit.is-capped .skill-target-edit-input {
+  border-bottom-color: #e5a07e;
+  color: #ffb690;
 }
 
 .skill-tile.is-main .skill-destination b {
   color: #e8c186;
 }
 
-.skill-tile.is-achieved .skill-destination {
-  justify-content: center;
-  gap: 2px;
-  color: #2d7665;
-  font-size: 7px;
-  font-weight: 600;
-}
-
-.skill-tile.is-main.is-achieved .skill-destination {
-  color: #9fe4ce;
+.skill-tile.is-main .skill-done-mark {
+  color: #9fe4ce !important;
 }
 
 .skills-summary {
