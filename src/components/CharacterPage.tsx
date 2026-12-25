@@ -632,39 +632,44 @@ function SkillsPanel({
                   <span className="skill-role">{meta.focus}</span>
                 </div>
               </div>
-              <div className="skill-value-row">
-                <SkillField
-                  value={characterSkill.level}
-                  onChange={(level) => updateSkill(meta.slot, level)}
-                  ariaLabel={`${meta.name}当前等级`}
-                />
-                <span>级</span>
-                <em>→ {effectiveTarget}</em>
-              </div>
-              <div className="skill-destination">
+              <div className="skill-levels">
+                <label className="skill-level-block">
+                  <span className="skill-level-caption">当前等级</span>
+                  <SkillField
+                    value={characterSkill.level}
+                    onChange={(level) => updateSkill(meta.slot, level)}
+                    ariaLabel={`${meta.name}当前等级`}
+                  />
+                </label>
+                <span className="skill-level-arrow" aria-hidden="true">
+                  →
+                </span>
                 <label
-                  className={`skill-target-edit ${capped ? "is-capped" : ""}`}
+                  className={`skill-level-block skill-level-goal ${capped ? "is-capped" : ""}`}
                   title={
                     capped
                       ? `已设置目标 ${requestedTarget} 级，但其他技能不能高于主技能，当前实际目标为 ${effectiveTarget} 级`
                       : `单独设置${meta.name}的目标等级`
                   }
                 >
-                  <span>目标</span>
+                  <span className="skill-level-caption">目标等级</span>
                   <SkillTargetField
                     value={requestedTarget}
                     onChange={(target) => updateSkillTarget(meta.slot, target)}
                     ariaLabel={`${meta.name}目标等级`}
                   />
-                  <span>级</span>
                 </label>
+              </div>
+              <div className={`skill-progress ${achieved ? "is-done" : ""}`}>
                 {achieved ? (
-                  <b className="skill-done-mark">
+                  <span className="skill-progress-done">
                     <Check size={11} />
                     已达成
-                  </b>
+                  </span>
                 ) : (
-                  <b>+{skillPlan?.levelsGained ?? "…"}</b>
+                  <span className="skill-progress-todo">
+                    还需提升 <b>{skillPlan?.levelsGained ?? "…"}</b> 级
+                  </span>
                 )}
               </div>
             </div>
