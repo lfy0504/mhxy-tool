@@ -301,9 +301,54 @@ mod tests {
     }
 
     #[test]
+    fn each_new_sect_uses_its_own_main_skill_cap() {
+        let cases = [
+            ("女儿村", "毒经", 5),
+            ("阴曹地府", "灵通术", 3),
+            ("化生寺", "小乘佛法", 2),
+            ("龙宫", "九龙诀", 2),
+        ];
+        for (sect, main_name, main_slot) in cases {
+            let mut character = sample();
+            character.sect = sect.into();
+            character.target_level = 55; // auto skill target = 65
+            for skill in &mut character.skills {
+                skill.level = 40;
+            }
+            // The first visual slot is 70 for all four cases, above the main skill at 40.
+            character.skills[0].level = 70;
+            let plan = calculate_plan(&character).unwrap();
+            let main = plan.skills.first().unwrap();
+            assert_eq!(plan.skill_target, 65, "{sect}");
+            assert_eq!(main.name, main_name, "{sect}");
+            assert_eq!(main.slot, main_slot, "{sect}");
+            assert!(main.is_main, "{sect}");
+            assert_eq!(main.priority, 1, "{sect}");
+            assert_eq!(main.current_level, 40, "{sect}");
+            assert_eq!(plan.main_skill_target, Some(70), "{sect}");
+            assert_eq!(main.effective_target, 70, "{sect}");
+            for skill in plan.skills.iter().skip(1) {
+                assert!(
+                    skill.effective_target <= main.effective_target,
+                    "{sect}: {} {} > main {}",
+                    skill.name,
+                    skill.effective_target,
+                    main.effective_target
+                );
+            }
+            let high_other = plan
+                .skills
+                .iter()
+                .find(|skill| skill.current_level == 70)
+                .unwrap();
+            assert_eq!(high_other.levels_gained, 0, "{sect}");
+        }
+    }
+
+    #[test]
     fn unknown_sect_uses_neutral_skill_labels() {
         let mut character = sample();
-        character.sect = "龙宫".into();
+        character.sect = "天宫".into();
         let plan = calculate_plan(&character).unwrap();
         assert_eq!(plan.main_skill_target, None);
         assert_eq!(

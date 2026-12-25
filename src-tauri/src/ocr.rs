@@ -38,7 +38,10 @@ mod platform {
     };
 
     const CHAR_SIZE: (u32, u32) = (254, 446);
-    const SKILL_SIZE: (u32, u32) = (444, 459);
+    // The five skill-panel fixtures range from 444×459 to 452×462. Normalising them
+    // to one slightly larger reference lets the light level capsules be located from
+    // their pixels instead of relying on one version's exact offsets.
+    const SKILL_SIZE: (u32, u32) = (450, 460);
     const BAG_SIZE: (u32, u32) = (311, 451);
     const ASPECT_TOLERANCE: f32 = 0.045;
     static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -346,28 +349,140 @@ mod platform {
         })
     }
 
+    /// The seven light level capsules are the only small, bright, rectangular
+    /// components in the upper-left skill area. Locate them in the normalised image and
+    /// assign each to a visual slot by its centre. This tolerates the few-pixel layout
+    /// differences between the old 444×459 panel and the supplied 445–452px panels.
+    #[allow(clippy::needless_range_loop)]
+    fn locate_skill_badges(image: &RgbImage) -> [Option<Rect>; SKILL_SLOT_COUNT] {
+        const REGION_X1: u32 = 20;
+        const REGION_Y1: u32 = 70;
+        const REGION_X2: u32 = 230;
+        const REGION_Y2: u32 = 290;
+        // Reference centres in visual reading order. Each capsule stays within a few pixels
+        // of its centre when a different panel width is scaled to SKILL_SIZE.
+        const CENTRES: [(f32, f32); SKILL_SLOT_COUNT] = [
+            (63.0, 149.0),  // 1 left-top
+            (123.0, 115.0), // 2 top-centre
+            (183.0, 149.0), // 3 right-top
+            (63.0, 218.0),  // 4 left-middle
+            (123.0, 183.0), // 5 centre-middle
+            (184.0, 218.0), // 6 right-middle
+            (125.0, 252.0), // 7 centre-bottom
+        ];
+
+        let x1 = REGION_X1.min(image.width());
+        let y1 = REGION_Y1.min(image.height());
+        let x2 = REGION_X2.min(image.width());
+        let y2 = REGION_Y2.min(image.height());
+        let width = x2.saturating_sub(x1) as usize;
+        let height = y2.saturating_sub(y1) as usize;
+        let mut seen = vec![false; width * height];
+        let mut located: [Option<Rect>; SKILL_SLOT_COUNT] = [None; SKILL_SLOT_COUNT];
+        if width == 0 || height == 0 {
+            return located;
+        }
+        let is_bright = |x: usize, y: usize| {
+            let pixel = image.get_pixel(x1 + x as u32, y1 + y as u32);
+            pixel.0.iter().all(|channel| *channel > 130)
+        };
+
+        for y in 0..height {
+            for x in 0..width {
+                let start = y * width + x;
+                if seen[start] || !is_bright(x, y) {
+                    continue;
+                }
+                seen[start] = true;
+                let mut stack = vec![(x, y)];
+                let mut count = 0usize;
+                let mut min_x = x;
+                let mut max_x = x;
+                let mut min_y = y;
+                let mut max_y = y;
+                while let Some((cx, cy)) = stack.pop() {
+                    count += 1;
+                    min_x = min_x.min(cx);
+                    max_x = max_x.max(cx);
+                    min_y = min_y.min(cy);
+                    max_y = max_y.max(cy);
+                    for (nx, ny) in [
+                        (cx.wrapping_sub(1), cy),
+                        (cx + 1, cy),
+                        (cx, cy.wrapping_sub(1)),
+                        (cx, cy + 1),
+                    ] {
+                        if nx >= width || ny >= height {
+                            continue;
+                        }
+                        let next = ny * width + nx;
+                        if !seen[next] && is_bright(nx, ny) {
+                            seen[next] = true;
+                            stack.push((nx, ny));
+                        }
+                    }
+                }
+                let badge_width = max_x - min_x + 1;
+                let badge_height = max_y - min_y + 1;
+                if !(250..=700).contains(&count)
+                    || !(25..=45).contains(&badge_width)
+                    || !(12..=25).contains(&badge_height)
+                {
+                    continue;
+                }
+                let rect: Rect = (
+                    x1 + min_x as u32,
+                    y1 + min_y as u32,
+                    x1 + max_x as u32 + 1,
+                    y1 + max_y as u32 + 1,
+                );
+                let centre_x = (rect.0 + rect.2) as f32 / 2.0;
+                let centre_y = (rect.1 + rect.3) as f32 / 2.0;
+                let nearest = CENTRES
+                    .iter()
+                    .enumerate()
+                    .min_by(|(_, left), (_, right)| {
+                        let left_distance =
+                            (left.0 - centre_x).powi(2) + (left.1 - centre_y).powi(2);
+                        let right_distance =
+                            (right.0 - centre_x).powi(2) + (right.1 - centre_y).powi(2);
+                        left_distance.total_cmp(&right_distance)
+                    })
+                    .map(|(index, _)| index)
+                    .unwrap_or(0);
+                if located[nearest].is_none() {
+                    located[nearest] = Some(rect);
+                }
+            }
+        }
+        located
+    }
+
     fn recognize_skills(path: &str, engine: &OcrEngine) -> Result<SkillRecognition, String> {
         let image = load_normalized(path, SKILL_SIZE)?;
-        // Reading order: top row left→right, second row left→right, then the lone bottom badge.
-        // These rectangles are the seven level capsules, not the skill icons.
-        let badges: [Rect; SKILL_SLOT_COUNT] = [
-            (43, 140, 77, 158),
-            (103, 106, 137, 124),
-            (162, 140, 196, 158),
-            (43, 209, 77, 227),
-            (103, 175, 137, 193),
-            (164, 209, 198, 227),
-            (104, 243, 138, 261),
-        ];
+        let badges = locate_skill_badges(&image);
+        if badges.iter().all(Option::is_none) {
+            return Err(
+                "没有找到 7 个技能等级框，请确认上传的是完整的“主技能”面板截图后重试".into(),
+            );
+        }
         let mut levels = Vec::with_capacity(SKILL_SLOT_COUNT);
         let mut warnings = Vec::new();
-        for (index, (x1, y1, x2, y2)) in badges.into_iter().enumerate() {
+        for (index, badge) in badges.into_iter().enumerate() {
             let slot = index as u8 + 1;
+            let Some((x1, y1, x2, y2)) = badge else {
+                warnings.push(format!("第 {slot} 项技能等级未识别成功，请手动填写"));
+                levels.push(SkillLevel { slot, level: 0 });
+                continue;
+            };
             // Retry with a smaller/larger scale if a single pass fails to parse a digit.
             let attempts = [
                 (3, 1.25, 2, Some((8, Rgb([35, 40, 50])))),
                 (2, 1.25, 2, Some((8, Rgb([35, 40, 50])))),
                 (4, 1.25, 5, Some((8, Rgb([35, 40, 50])))),
+                (2, 1.25, 5, Some((8, Rgb([35, 40, 50])))),
+                (3, 1.0, 0, Some((8, Rgb([35, 40, 50])))),
+                (4, 1.0, 5, Some((8, Rgb([35, 40, 50])))),
             ];
             let mut found: Option<u32> = None;
             for (scale, contrast, expand, border) in attempts {
@@ -462,6 +577,32 @@ mod platform {
             assert_eq!(bag.reserve, 65_999);
             assert_eq!(bag.cash, 1_185_607);
             assert!(bag.warnings.is_empty());
+        }
+
+        #[test]
+        fn recognizes_the_four_new_sect_skill_panels() {
+            let engine = match create_engine() {
+                Ok(engine) => engine,
+                Err(error) => {
+                    eprintln!("Skipping Windows OCR fixture test: {error}");
+                    return;
+                }
+            };
+            // Values in screenshot reading order (slots 1–7), independently checked
+            // against the supplied images. The panels differ by a few pixels in size.
+            let cases = [
+                ("skills_nver.png", vec![65, 20, 40, 51, 65, 50, 20]),
+                ("skills_difu.png", vec![35, 65, 65, 50, 30, 55, 20]),
+                ("skills_huasheng.png", vec![65, 65, 35, 50, 30, 60, 30]),
+                ("skills_longgong.png", vec![65, 65, 40, 55, 35, 30, 40]),
+            ];
+            for (name, expected) in cases {
+                let skills = recognize_skills(&fixture(name), &engine)
+                    .unwrap_or_else(|error| panic!("{name}: {error}"));
+                let levels: Vec<u32> = skills.levels.iter().map(|skill| skill.level).collect();
+                assert_eq!(levels, expected, "{name}");
+                assert!(skills.warnings.is_empty(), "{name}: {:?}", skills.warnings);
+            }
         }
     }
 }
