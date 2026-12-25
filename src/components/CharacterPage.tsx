@@ -427,12 +427,8 @@ function SkillsPanel({
     () => new Map(plan?.skills.map((skill) => [skill.slot, skill]) ?? []),
     [plan],
   );
-  const starterTargetLevel = Math.min(
-    175,
-    Math.max(70, Math.ceil((active.level + 1) / 10) * 10),
-  );
-  const starterSkillTarget = Math.min(180, starterTargetLevel + 10);
-  const starterGateLevel = skillGateRequiredLevel(active.level, starterTargetLevel);
+  const starterSkillTarget = Math.min(150, active.targetLevel + 10);
+  const starterGateLevel = skillGateRequiredLevel(active.level, active.targetLevel);
 
   const updateSkill = (slot: number, level: number) => {
     onUpdate((character) => ({
@@ -461,17 +457,13 @@ function SkillsPanel({
       skillCatalog.filter(isStarterCoreSkill).map((skill) => skill.slot),
     );
     onUpdate((character) => {
-      const nextLevel = Math.min(
-        175,
-        Math.max(70, Math.ceil((character.level + 1) / 10) * 10),
-      );
-      const nextSkillTarget = Math.min(180, nextLevel + 10);
+      const nextSkillTarget = Math.min(150, character.targetLevel + 10);
       const nextTargets = Array.from({ length: 7 }, (_, index) => {
         const slot = index + 1;
         const currentLevel = character.skills.find((skill) => skill.slot === slot)?.level ?? 0;
         return upgradeSlots.has(slot) ? Math.max(currentLevel, nextSkillTarget) : currentLevel;
       });
-      const gateLevel = skillGateRequiredLevel(character.level, nextLevel);
+      const gateLevel = skillGateRequiredLevel(character.level, character.targetLevel);
       if (gateLevel !== null) {
         let qualified = nextTargets.filter((target) => target >= gateLevel).length;
         for (const meta of skillCatalog) {
@@ -484,7 +476,6 @@ function SkillsPanel({
       }
       return {
         ...character,
-        targetLevel: nextLevel,
         targetSkillMode: "custom",
         customSkillTarget: nextSkillTarget,
         skillTargets: nextTargets,
@@ -520,7 +511,7 @@ function SkillsPanel({
             type="button"
             className="skills-starter-button"
             onClick={applyStarterPlan}
-            title={`初始方案：人物目标 ${starterTargetLevel} 级；只把主技能和核心技能的目标设为 ${starterSkillTarget} 级${
+            title={`初始方案：按当前人物目标 ${active.targetLevel} 级计算；只把主技能和核心技能的目标设为 ${starterSkillTarget} 级${
               starterGateLevel !== null
                 ? `；为保证至少 5 项技能达到 ${starterGateLevel} 级升级门槛，会按攻略顺序补足其余技能`
                 : ""
