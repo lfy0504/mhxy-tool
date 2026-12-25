@@ -874,10 +874,7 @@ function BillPanel({
                 <Zap size={13} />
                 经验账单
               </div>
-              <BillRow
-                label={`人物升级 ${plan.targetLevel - plan.currentLevel}级`}
-                value={plan.characterExpNeeded}
-              />
+              <BillRow label="人物升级" value={plan.characterExpNeeded} />
               <BillRow label="七项技能" value={plan.skillExpNeeded} />
               <BillRow label="所需合计" value={plan.totalExpNeeded} strong divider />
               <BillRow label="已有经验" value={plan.expOwned} muted minus />
