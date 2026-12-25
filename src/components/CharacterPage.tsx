@@ -1,22 +1,21 @@
 import {
   ArrowRight,
-  Camera,
   Check,
   CircleAlert,
-  CircleCheck,
   ClipboardPaste,
   Coins,
   Image as ImageIcon,
   Info,
   LoaderCircle,
   MapPin,
+  Minus,
   Pencil,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   Swords,
   Target,
-  Upload,
   UserRound,
   Wallet,
   Zap,
@@ -35,7 +34,6 @@ import { getSkillCatalog, skillIcons, skillTierLabels } from "../skillCatalog";
 import type {
   Character,
   OcrBusy,
-  OcrCardStatus,
   OcrKind,
   OcrStatusMap,
   UpgradePlan,
@@ -300,23 +298,20 @@ function CharacterDashboard({
         </div>
       </div>
 
-      <div className="workspace-columns">
-        <div className="workspace-main">
-          <SkillsPanel
-            active={active}
-            plan={plan}
-            planReady={planReady}
-            onUpdate={onUpdate}
-          />
+      <div className="detail-layout">
+        <SkillsPanel
+          active={active}
+          plan={plan}
+          planReady={planReady}
+          onUpdate={onUpdate}
+        />
+        <aside className="detail-side" aria-label="截图识别与费用明细">
           <OcrImportPanel
-            active={active}
             ocrStatus={ocrStatus}
             ocrBusy={ocrBusy}
             onRecognize={onRecognize}
             onPasteScreenshot={onPasteScreenshot}
           />
-        </div>
-        <aside className="right-rail" aria-label="费用明细">
           <BillPanel active={active} plan={plan} planReady={planReady} loading={planLoading} />
         </aside>
       </div>
@@ -370,7 +365,11 @@ function SkillsPanel({
   onUpdate: UpdateCharacter;
 }) {
   const isAuto = active.targetSkillMode === "auto";
-  const displayedTarget = plan?.skillTarget ?? skillTargetFor(active);
+  const displayedTarget = skillTargetFor(active);
+  const [targetDraft, setTargetDraft] = useState(String(displayedTarget));
+  useEffect(() => {
+    setTargetDraft(String(displayedTarget));
+  }, [displayedTarget]);
   const skillCatalog = useMemo(() => getSkillCatalog(active.sect), [active.sect]);
   const mainMeta = skillCatalog.find((skill) => skill.isMain) ?? null;
   const mainCurrent = mainMeta
@@ -394,40 +393,76 @@ function SkillsPanel({
     }));
   };
 
+  const setManualSkillTarget = (next: number) => {
+    onUpdate((character) => ({
+      ...character,
+      targetSkillMode: "custom",
+      customSkillTarget: clamp(next, 0, 180),
+    }));
+  };
+
   return (
     <section className="panel skills-panel">
-      <div className="panel-heading">
+      <div className="panel-heading skills-heading">
         <div>
           <div className="section-eyebrow">SECT SKILLS</div>
           <h2>师门技能</h2>
         </div>
-        <div className="mode-switch" role="group" aria-label="技能目标模式">
+        <div className="skills-target-tools">
           <button
             type="button"
-            className={isAuto ? "is-active" : ""}
+            className={`skills-follow-button ${isAuto ? "is-active" : ""}`}
             onClick={() =>
               onUpdate((character) => ({ ...character, targetSkillMode: "auto" }))
             }
+            aria-pressed={isAuto}
+            title="跟随人物等级：技能目标 = 目标等级 + 10，封顶 150"
           >
+            <RefreshCw size={12} />
             跟随等级
           </button>
-          <button
-            type="button"
-            className={!isAuto ? "is-active" : ""}
-            onClick={() =>
-              onUpdate((character) => ({
-                ...character,
-                targetSkillMode: "custom",
-                customSkillTarget: clamp(
-                  plan?.skillTarget ?? Math.min(character.targetLevel + 10, 150),
-                  0,
-                  180,
-                ),
-              }))
-            }
+          <div
+            className="skills-target-stepper"
+            role="group"
+            aria-label="手动设置师门技能目标等级"
           >
-            自定义
-          </button>
+            <button
+              type="button"
+              className="skills-target-step"
+              onClick={() => setManualSkillTarget(displayedTarget - 1)}
+              disabled={displayedTarget <= 0}
+              aria-label="技能目标等级减一"
+            >
+              <Minus size={14} />
+            </button>
+            <label className="skills-target-field">
+              <span>技能目标</span>
+              <input
+                className="skills-target-input"
+                inputMode="numeric"
+                aria-label="技能目标等级"
+                value={targetDraft}
+                onChange={(event) => {
+                  const digits = event.target.value.replace(/\D/g, "").slice(0, 3);
+                  setTargetDraft(digits);
+                  const parsed = parseWholeNumber(digits);
+                  if (parsed !== null && parsed <= 180) setManualSkillTarget(parsed);
+                }}
+                onBlur={() => setTargetDraft(String(displayedTarget))}
+                title="手动设置师门技能目标等级（0–180），主技能上限规则仍然生效"
+              />
+              <span>级</span>
+            </label>
+            <button
+              type="button"
+              className="skills-target-step"
+              onClick={() => setManualSkillTarget(displayedTarget + 1)}
+              disabled={displayedTarget >= 180}
+              aria-label="技能目标等级加一"
+            >
+              <Plus size={14} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -436,31 +471,9 @@ function SkillsPanel({
           {mainMeta ? (
             <>
               按攻略优先级排列；<strong>{mainMeta.name}</strong> 是主技能，其他技能不能高于它。
-              目标技能等级
             </>
           ) : (
-            <>当前门派尚未内置图标与攻略，按截图读序显示；目标技能等级</>
-          )}
-          {isAuto ? (
-            <>
-              <b>{displayedTarget}</b> 级 <span>（目标等级 + 10，封顶 150）</span>
-            </>
-          ) : (
-            <>
-              <input
-                className="custom-target-input"
-                inputMode="numeric"
-                aria-label="自定义技能目标等级"
-                value={active.customSkillTarget}
-                onChange={(event) => {
-                  const parsed = parseWholeNumber(event.target.value);
-                  if (parsed !== null && parsed <= 180) {
-                    onUpdate((character) => ({ ...character, customSkillTarget: parsed }));
-                  }
-                }}
-              />
-              级 <span>（可设 0–180，已高于目标的不回退）</span>
-            </>
+            <>当前门派尚未内置图标与攻略，按截图读序显示。</>
           )}
         </p>
         <span className="skills-edit-hint">数字可直接改</span>
@@ -604,69 +617,46 @@ const importCards: ImportCardDefinition[] = [
   },
 ];
 
-function OcrStatusLine({ status, fallback }: { status: OcrCardStatus; fallback: string }) {
-  const text =
-    status.state === "working"
-      ? "正在读取截图字段…"
-      : status.state === "done"
-        ? `已填入：${status.detail || "识别完成"}`
-        : status.state === "error"
-          ? status.error || "识别失败，请重试"
-          : fallback;
-  return (
-    <div
-      className={`ocr-status is-${status.state}`}
-      title={status.fileName ? `来源：${status.fileName}` : undefined}
-    >
-      {status.state === "done" ? (
-        <CircleCheck size={15} />
-      ) : status.state === "error" ? (
-        <CircleAlert size={15} />
-      ) : status.state === "working" ? (
-        <LoaderCircle size={15} className="spin" />
-      ) : (
-        <ImageIcon size={15} />
-      )}
-      <span>{text}</span>
-    </div>
-  );
-}
-
 function OcrImportPanel({
-  active,
   ocrStatus,
   ocrBusy,
   onRecognize,
   onPasteScreenshot,
 }: {
-  active: Character;
   ocrStatus: OcrStatusMap;
   ocrBusy: OcrBusy | null;
   onRecognize: (kind: OcrKind) => void;
   onPasteScreenshot: () => void;
 }) {
+  const busyCard =
+    ocrBusy && ocrBusy !== "clipboard"
+      ? importCards.find((card) => card.kind === ocrBusy)
+      : null;
+  const failedCard = importCards.find((card) => ocrStatus[card.kind].state === "error");
+  const errorText = failedCard
+    ? ocrStatus[failedCard.kind].error || `${failedCard.title}识别失败，请重试。`
+    : null;
+  const doneTitles = importCards
+    .filter((card) => ocrStatus[card.kind].state === "done")
+    .map((card) => card.title);
+  const busyText = ocrBusy
+    ? ocrBusy === "clipboard"
+      ? "正在识别剪贴板截图…"
+      : `正在识别${busyCard?.title ?? "截图"}…`
+    : null;
+  const statusText =
+    busyText ??
+    errorText ??
+    (doneTitles.length > 0
+      ? `已填入：${doneTitles.join("、")}`
+      : "Ctrl+V 粘贴完整截图 · 仅本机识别");
+
   return (
-    <section className="panel ocr-panel">
-      <div className="panel-heading">
+    <section className="panel ocr-panel" aria-label="截图识别">
+      <div className="ocr-heading">
         <div>
           <div className="section-eyebrow">SCREENSHOT IMPORT</div>
           <h2>截图识别</h2>
-        </div>
-        <span className="local-badge">
-          <ShieldCheck size={14} />
-          本地 Windows OCR · 图片不上传
-        </span>
-      </div>
-      <p className="ocr-intro">
-        选择或粘贴完整的游戏窗口截图，识别结果会填入当前角色
-        <b>「{active.name || "未命名角色"}」</b>。同名角色也可以分别建账。
-      </p>
-      <div className="ocr-paste-bar">
-        <div className="ocr-paste-hint">
-          <ClipboardPaste size={15} />
-          <span>
-            复制完整游戏窗口截图后，按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 可识别，或
-          </span>
         </div>
         <button
           type="button"
@@ -674,65 +664,75 @@ function OcrImportPanel({
           onClick={onPasteScreenshot}
           disabled={ocrBusy !== null}
           aria-busy={ocrBusy === "clipboard"}
+          title="粘贴剪贴板里的完整游戏窗口截图（Ctrl+V），会自动判断截图类型"
         >
           {ocrBusy === "clipboard" ? (
-            <LoaderCircle size={15} className="spin" />
+            <LoaderCircle size={14} className="spin" />
           ) : (
-            <ClipboardPaste size={15} />
+            <ClipboardPaste size={14} />
           )}
-          {ocrBusy === "clipboard" ? "正在识别剪贴板…" : "粘贴截图"}
+          {ocrBusy === "clipboard" ? "识别中…" : "粘贴截图"}
         </button>
       </div>
-      <div className="ocr-grid">
+      <div className="ocr-quick-grid" role="group" aria-label="按截图类型选择">
         {importCards.map((card) => {
           const Icon = card.icon;
           const status = ocrStatus[card.kind];
-          const working = ocrBusy === card.kind;
+          const working = ocrBusy === card.kind || status.state === "working";
+          const state = working ? "working" : status.state;
           return (
-            <article key={card.kind} className={`ocr-card tone-${card.tone}`}>
-              <div className="ocr-card-top">
-                <div className="ocr-card-icon">
-                  <Icon size={22} strokeWidth={1.8} />
-                </div>
-                <div>
-                  <h3>{card.title}</h3>
-                  <p>{card.caption}</p>
-                </div>
-              </div>
-              <div className="ocr-card-action">
-                <button
-                  type="button"
-                  className="ocr-button"
-                  onClick={() => onRecognize(card.kind)}
-                  disabled={ocrBusy !== null}
-                  aria-busy={working}
-                >
-                  {working ? (
-                    <LoaderCircle size={16} className="spin" />
-                  ) : status.state === "done" ? (
-                    <RefreshCw size={16} />
-                  ) : card.kind === "character" ? (
-                    <Camera size={16} />
-                  ) : (
-                    <Upload size={16} />
-                  )}
+            <button
+              key={card.kind}
+              type="button"
+              className={`ocr-quick tone-${card.tone} is-${state}`}
+              onClick={() => onRecognize(card.kind)}
+              disabled={ocrBusy !== null}
+              aria-busy={working}
+              title={`${card.title}：${card.caption}${status.fileName ? `（${status.fileName}）` : ""}${
+                status.error
+                  ? `；${status.error}`
+                  : status.detail
+                    ? `；${status.detail}`
+                    : ""
+              }`}
+            >
+              <span className="ocr-quick-icon">
+                {working ? (
+                  <LoaderCircle size={15} className="spin" />
+                ) : (
+                  <Icon size={15} strokeWidth={1.9} />
+                )}
+              </span>
+              <span className="ocr-quick-text">
+                <b>{card.title}</b>
+                <small>
                   {working
                     ? "识别中…"
                     : status.state === "done"
-                      ? "重新选择截图"
-                      : "选择截图"}
-                </button>
-              </div>
-              <OcrStatusLine status={status} fallback="等待选择游戏窗口截图" />
-            </article>
+                      ? "已填入"
+                      : status.state === "error"
+                        ? "失败，重试"
+                        : "选择截图"}
+                </small>
+              </span>
+            </button>
           );
         })}
       </div>
-      <div className="ocr-footnote">
-        <Info size={14} />
-        <span>
-          OCR 借助 Windows 自带的简体中文语言包，只读取本机图片；剪贴板的临时图片识别后即删除，不上传。若字体或遮挡影响识别，可以在上方或“编辑资料”里直接改。
-        </span>
+      <div
+        className={`ocr-compact-status ${errorText ? "is-error" : ""} ${
+          busyText ? "is-busy" : ""
+        } ${doneTitles.length > 0 && !errorText && !busyText ? "is-done" : ""}`}
+        role={errorText ? "alert" : undefined}
+      >
+        {errorText ? (
+          <CircleAlert size={12} />
+        ) : busyText ? (
+          <LoaderCircle size={12} className="spin" />
+        ) : (
+          <ShieldCheck size={12} />
+        )}
+        <span>{statusText}</span>
       </div>
     </section>
   );
