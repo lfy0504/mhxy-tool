@@ -2006,6 +2006,79 @@ button:disabled {
   font-weight: 600;
 }
 
+.ocr-paste-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 7px 9px 7px 11px;
+  border: 1px dashed #dacbb5;
+  border-radius: 11px;
+  background: #fbf6ed;
+}
+
+.ocr-paste-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #756d5e;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.ocr-paste-hint svg {
+  flex: 0 0 auto;
+  color: #9b7139;
+}
+
+.ocr-paste-hint kbd {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 4px;
+  border: 1px solid #dfd2bf;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  color: #614c2d;
+  background: #fffaf1;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  line-height: 1.55;
+}
+
+.ocr-paste-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 10px;
+  border: 1px solid #d9bc8b;
+  border-radius: 8px;
+  color: #6d4718;
+  background: #fff7e7;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    transform 140ms ease;
+}
+
+.ocr-paste-button:hover:not(:disabled) {
+  border-color: #c89d5b;
+  background: #fdefd5;
+  transform: translateY(-1px);
+}
+
+.ocr-paste-button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
 .local-badge,
 .data-chip {
   display: inline-flex;

@@ -65,6 +65,8 @@ export type UpgradePlan = {
 };
 
 export type OcrKind = "character" | "skills" | "bag";
+/** `clipboard` means the kind is still being detected from the pasted image. */
+export type OcrBusy = OcrKind | "clipboard";
 export type OcrCardStatus = {
   state: "idle" | "working" | "done" | "error";
   fileName?: string;

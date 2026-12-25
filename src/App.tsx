@@ -11,8 +11,10 @@ import { getSkillCatalog } from "./skillCatalog";
 import type {
   AppData,
   Character,
+  OcrBusy,
   OcrCardStatus,
   OcrKind,
+  OcrRecognition,
   OcrStatusMap,
   PageKey,
   UpgradePlan,
@@ -42,7 +44,7 @@ export default function App() {
   const [planError, setPlanError] = useState<string | null>(null);
   const [planLoading, setPlanLoading] = useState(false);
   const [ocrStatus, setOcrStatus] = useState<OcrStatusMap>(emptyOcrStatus);
-  const [ocrBusy, setOcrBusy] = useState<OcrKind | null>(null);
+  const [ocrBusy, setOcrBusy] = useState<OcrBusy | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -243,6 +245,59 @@ export default function App() {
     }
   }, [applyData, deleteBusy, deleteId, resetOcrStatus, showToast]);
 
+  const applyOcrRecognition = useCallback(
+    (targetId: string, result: OcrRecognition, sourceLabel: string) => {
+      const latest = dataRef.current;
+      const fresh = latest?.characters.find((character) => character.id === targetId);
+      if (!fresh) throw new Error("识别期间角色已被删除，结果没有写入，请重试。");
+
+      const next: Character = { ...fresh, updatedAt: Date.now() };
+      let detail = "";
+      if (result.kind === "character") {
+        next.name = result.name;
+        next.sect = result.sect;
+        next.level = result.level;
+        next.upgradeExp = result.upgradeExp;
+        next.currentExp = result.currentExp;
+        if (next.targetLevel < result.level) {
+          next.targetLevel = defaultTargetLevel(result.level);
+        }
+        detail = `${result.name} · Lv.${result.level} · ${result.currentExp.toLocaleString("zh-CN")} 经验`;
+      } else if (result.kind === "skills") {
+        const levels = new Map(result.levels.map((skill) => [skill.slot, skill.level]));
+        next.skills = next.skills.map((skill) => ({
+          ...skill,
+          level: levels.get(skill.slot) ?? skill.level,
+        }));
+        const topSkills = getSkillCatalog(next.sect)
+          .slice(0, 3)
+          .map(
+            (meta) =>
+              `${meta.name} ${next.skills.find((skill) => skill.slot === meta.slot)?.level ?? 0}`,
+          );
+        detail = `7 项技能已按攻略顺序填入（${topSkills.join(" · ")} …）`;
+      } else {
+        next.reserve = result.reserve;
+        next.cash = result.cash;
+        detail = `储备金 ${result.reserve.toLocaleString("zh-CN")} 两 · 存银 ${result.cash.toLocaleString("zh-CN")} 两`;
+      }
+
+      applyLocalCharacter(next, true);
+      const status: OcrCardStatus = {
+        state: "done",
+        fileName: sourceLabel,
+        detail,
+      };
+      setOcrStatus((previous) => ({ ...previous, [result.kind]: status }));
+      if (result.warnings.length > 0) {
+        showToast(`已填入识别结果。提醒：${result.warnings.join("；")}`, "info");
+      } else {
+        showToast("截图识别完成，字段已填入当前角色。", "success");
+      }
+    },
+    [applyLocalCharacter, showToast],
+  );
+
   const handleRecognize = useCallback(
     async (kind: OcrKind) => {
       if (ocrBusy) return;
@@ -291,53 +346,7 @@ export default function App() {
         }
 
         const result = await api.recognizeScreenshot(path, kind);
-        const latest = dataRef.current;
-        const fresh = latest?.characters.find((character) => character.id === target?.id);
-        if (!fresh) throw new Error("识别期间角色已被删除，结果没有写入，请重试。");
-
-        const next: Character = { ...fresh, updatedAt: Date.now() };
-        let detail = "";
-        if (result.kind === "character") {
-          next.name = result.name;
-          next.sect = result.sect;
-          next.level = result.level;
-          next.upgradeExp = result.upgradeExp;
-          next.currentExp = result.currentExp;
-          if (next.targetLevel < result.level) {
-            next.targetLevel = defaultTargetLevel(result.level);
-          }
-          detail = `${result.name} · Lv.${result.level} · ${result.currentExp.toLocaleString("zh-CN")} 经验`;
-        } else if (result.kind === "skills") {
-          const levels = new Map(result.levels.map((skill) => [skill.slot, skill.level]));
-          next.skills = next.skills.map((skill) => ({
-            ...skill,
-            level: levels.get(skill.slot) ?? skill.level,
-          }));
-          const topSkills = getSkillCatalog(next.sect)
-            .slice(0, 3)
-            .map(
-              (meta) =>
-                `${meta.name} ${next.skills.find((skill) => skill.slot === meta.slot)?.level ?? 0}`,
-            );
-          detail = `7 项技能已按攻略顺序填入（${topSkills.join(" · ")} …）`;
-        } else {
-          next.reserve = result.reserve;
-          next.cash = result.cash;
-          detail = `储备金 ${result.reserve.toLocaleString("zh-CN")} 两 · 存银 ${result.cash.toLocaleString("zh-CN")} 两`;
-        }
-
-        applyLocalCharacter(next, true);
-        const status: OcrCardStatus = {
-          state: "done",
-          fileName: basename(path),
-          detail,
-        };
-        setOcrStatus((previous) => ({ ...previous, [kind]: status }));
-        if (result.warnings.length > 0) {
-          showToast(`已填入识别结果。提醒：${result.warnings.join("；")}`, "info");
-        } else {
-          showToast("截图识别完成，字段已填入当前角色。", "success");
-        }
+        applyOcrRecognition(target.id, result, basename(path));
       } catch (error) {
         const message = errorText(error);
         setOcrStatus((previous) => ({
@@ -349,8 +358,64 @@ export default function App() {
         setOcrBusy(null);
       }
     },
-    [applyData, applyLocalCharacter, ocrBusy, showToast],
+    [applyData, applyOcrRecognition, ocrBusy, showToast],
   );
+
+  const handlePasteScreenshot = useCallback(async () => {
+    if (ocrBusy) {
+      showToast("正在识别上一张截图，请稍候再粘贴。", "info");
+      return;
+    }
+    setOcrBusy("clipboard");
+    try {
+      // The Rust command reads the system clipboard directly and never sends the image
+      // anywhere: it becomes a temporary local PNG for Windows OCR and is then removed.
+      const result = await api.recognizeClipboard();
+      const current = dataRef.current;
+      if (!current) throw new Error("本地数据尚未加载，请稍后重试。");
+      const selectedId = current.selectedId;
+      let target =
+        current.characters.find((character) => character.id === selectedId) ?? null;
+      if (!target) {
+        if (result.kind !== "character") {
+          const label = result.kind === "skills" ? "师门技能" : "道具行囊";
+          throw new Error(
+            `剪贴板里看起来是${label}截图。请先粘贴人物状态截图，或点击“新建角色”后再粘贴这张图。`,
+          );
+        }
+        const added = await api.addCharacter();
+        applyData(added);
+        const addedId = added.selectedId;
+        target =
+          added.characters.find((character) => character.id === addedId) ?? null;
+        setOcrStatus({ ...emptyOcrStatus(), [result.kind]: { state: "working" } });
+      }
+      if (!target) throw new Error("没有找到可写入的角色，请先新建角色后重试。");
+      applyOcrRecognition(target.id, result, "剪贴板图片");
+    } catch (error) {
+      showToast(errorText(error), "error");
+    } finally {
+      setOcrBusy(null);
+    }
+  }, [applyData, applyOcrRecognition, ocrBusy, showToast]);
+
+  useEffect(() => {
+    // Ctrl+V with an image on the clipboard imports it without a file dialog. Text paste
+    // into the editable fields is untouched: we only intercept paste events containing an image.
+    if (!data || page !== "growth" || editOpen || deleteId) return;
+    const onPaste = (event: ClipboardEvent) => {
+      const files = Array.from(event.clipboardData?.files ?? []);
+      const items = Array.from(event.clipboardData?.items ?? []);
+      const hasImage =
+        files.some((file) => file.type.startsWith("image/")) ||
+        items.some((item) => item.kind === "file" && item.type.startsWith("image/"));
+      if (!hasImage) return;
+      event.preventDefault();
+      void handlePasteScreenshot();
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [data, deleteId, editOpen, handlePasteScreenshot, page]);
 
   if (!data) {
     return (
@@ -407,6 +472,7 @@ export default function App() {
             ocrBusy={ocrBusy}
             onUpdate={updateActive}
             onRecognize={(kind) => void handleRecognize(kind)}
+            onPasteScreenshot={() => void handlePasteScreenshot()}
             onEdit={() => setEditOpen(true)}
             onAdd={() => void handleAdd()}
             onDemo={() => void handleDemo()}

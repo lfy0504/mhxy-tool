@@ -32,6 +32,9 @@ export const api = {
   recognizeScreenshot(path: string, kind: OcrKind): Promise<OcrRecognition> {
     return invoke<OcrRecognition>("recognize_screenshot", { path, kind });
   },
+  recognizeClipboard(kind?: OcrKind): Promise<OcrRecognition> {
+    return invoke<OcrRecognition>("recognize_clipboard", { kind: kind ?? null });
+  },
 };
 
 export function errorText(error: unknown): string {

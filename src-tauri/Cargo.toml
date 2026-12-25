@@ -1,6 +1,6 @@
 [package]
 name = "mhxy-growth-ledger"
-version = "0.3.0"
+version = "0.4.0"
 description = "梦幻西游角色成长账本：截图识别、升级规划与多角色管理"
 authors = ["mhxy-tool contributors"]
 edition = "2021"
@@ -24,6 +24,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4", "serde"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "webp"] }
+arboard = "3.7"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [

@@ -1,4 +1,5 @@
 mod calculator;
+mod clipboard;
 mod game_data;
 mod models;
 mod ocr;
@@ -56,6 +57,13 @@ async fn recognize_screenshot(path: String, kind: String) -> Result<OcrRecogniti
         .map_err(|error| format!("截图识别任务异常：{error}"))?
 }
 
+#[tauri::command]
+async fn recognize_clipboard(kind: Option<String>) -> Result<OcrRecognition, String> {
+    tauri::async_runtime::spawn_blocking(move || clipboard::recognize_clipboard(kind.as_deref()))
+        .await
+        .map_err(|error| format!("剪贴板截图识别任务异常：{error}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -80,6 +88,7 @@ pub fn run() {
             save_character,
             calculate_plan,
             recognize_screenshot,
+            recognize_clipboard,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run 梦幻成长账本");

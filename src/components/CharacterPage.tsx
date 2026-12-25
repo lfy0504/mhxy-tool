@@ -5,6 +5,7 @@ import {
   Check,
   CircleAlert,
   CircleCheck,
+  ClipboardPaste,
   Coins,
   Image as ImageIcon,
   Info,
@@ -34,6 +35,7 @@ import {
 import { getSkillCatalog, skillIcons } from "../skillCatalog";
 import type {
   Character,
+  OcrBusy,
   OcrCardStatus,
   OcrKind,
   OcrStatusMap,
@@ -50,9 +52,10 @@ type DashboardProps = {
   planError: string | null;
   planLoading: boolean;
   ocrStatus: OcrStatusMap;
-  ocrBusy: OcrKind | null;
+  ocrBusy: OcrBusy | null;
   onUpdate: UpdateCharacter;
   onRecognize: (kind: OcrKind) => void;
+  onPasteScreenshot: () => void;
   onEdit: () => void;
 };
 
@@ -62,9 +65,10 @@ type CharacterPageProps = {
   planError: string | null;
   planLoading: boolean;
   ocrStatus: OcrStatusMap;
-  ocrBusy: OcrKind | null;
+  ocrBusy: OcrBusy | null;
   onUpdate: UpdateCharacter;
   onRecognize: (kind: OcrKind) => void;
+  onPasteScreenshot: () => void;
   onEdit: () => void;
   onAdd: () => void;
   onDemo: () => void;
@@ -75,6 +79,7 @@ export function CharacterPage(props: CharacterPageProps) {
     return (
       <EmptyCharacterPage
         onRecognize={props.onRecognize}
+        onPasteScreenshot={props.onPasteScreenshot}
         onAdd={props.onAdd}
         onDemo={props.onDemo}
         ocrBusy={props.ocrBusy}
@@ -187,6 +192,7 @@ function CharacterDashboard({
   ocrBusy,
   onUpdate,
   onRecognize,
+  onPasteScreenshot,
   onEdit,
 }: DashboardProps) {
   const planReady = plan !== null;
@@ -312,6 +318,7 @@ function CharacterDashboard({
             ocrStatus={ocrStatus}
             ocrBusy={ocrBusy}
             onRecognize={onRecognize}
+            onPasteScreenshot={onPasteScreenshot}
           />
         </div>
         <aside className="right-rail" aria-label="费用明细与计算口径">
@@ -646,11 +653,13 @@ function OcrImportPanel({
   ocrStatus,
   ocrBusy,
   onRecognize,
+  onPasteScreenshot,
 }: {
   active: Character;
   ocrStatus: OcrStatusMap;
-  ocrBusy: OcrKind | null;
+  ocrBusy: OcrBusy | null;
   onRecognize: (kind: OcrKind) => void;
+  onPasteScreenshot: () => void;
 }) {
   return (
     <section className="panel ocr-panel">
@@ -665,9 +674,31 @@ function OcrImportPanel({
         </span>
       </div>
       <p className="ocr-intro">
-        选择完整的游戏窗口截图，识别结果会填入当前角色
+        选择或粘贴完整的游戏窗口截图，识别结果会填入当前角色
         <b>「{active.name || "未命名角色"}」</b>。同名角色也可以分别建账。
       </p>
+      <div className="ocr-paste-bar">
+        <div className="ocr-paste-hint">
+          <ClipboardPaste size={15} />
+          <span>
+            复制完整游戏窗口截图后，按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 可识别，或
+          </span>
+        </div>
+        <button
+          type="button"
+          className="ocr-paste-button"
+          onClick={onPasteScreenshot}
+          disabled={ocrBusy !== null}
+          aria-busy={ocrBusy === "clipboard"}
+        >
+          {ocrBusy === "clipboard" ? (
+            <LoaderCircle size={15} className="spin" />
+          ) : (
+            <ClipboardPaste size={15} />
+          )}
+          {ocrBusy === "clipboard" ? "正在识别剪贴板…" : "粘贴截图"}
+        </button>
+      </div>
       <div className="ocr-grid">
         {importCards.map((card) => {
           const Icon = card.icon;
@@ -716,7 +747,7 @@ function OcrImportPanel({
       <div className="ocr-footnote">
         <Info size={14} />
         <span>
-          OCR 借助 Windows 自带的简体中文语言包，只读取本机图片。若字体或遮挡影响识别，可以在上方或“编辑资料”里直接改。
+          OCR 借助 Windows 自带的简体中文语言包，只读取本机图片；剪贴板的临时图片识别后即删除，不上传。若字体或遮挡影响识别，可以在上方或“编辑资料”里直接改。
         </span>
       </div>
     </section>
@@ -925,21 +956,23 @@ function BasisPanel() {
 
 function EmptyCharacterPage({
   onRecognize,
+  onPasteScreenshot,
   onAdd,
   onDemo,
   ocrBusy,
 }: {
   onRecognize: (kind: OcrKind) => void;
+  onPasteScreenshot: () => void;
   onAdd: () => void;
   onDemo: () => void;
-  ocrBusy: OcrKind | null;
+  ocrBusy: OcrBusy | null;
 }) {
   return (
     <div className="content empty-content">
       <PageHeader
         eyebrow="角色成长 / GET STARTED"
         title="把面板上的数字，变成下一级的路线。"
-        description="不用再翻计算器、对着一堆数字手算。选一张人物状态截图，剩下的交给账本。"
+        description="不用再翻计算器、对着一堆数字手算。选一张或粘贴一张人物状态截图，剩下的交给账本。"
         aside={
           <div className="header-chip">
             <span className="live-dot" />
@@ -960,7 +993,7 @@ function EmptyCharacterPage({
             <em>人物状态</em>截图。
           </h2>
           <p>
-            读出名称、门派、等级与经验，自动创建第一位角色。之后再用师门技能、道具行囊截图补齐技能等级和储备金。
+            选择或粘贴截图，读出名称、门派、等级与经验，自动创建第一位角色。之后再用师门技能、道具行囊截图补齐技能等级和储备金。
           </p>
           <div className="empty-actions">
             <button
@@ -976,6 +1009,20 @@ function EmptyCharacterPage({
               )}
               选择人物状态截图
               <ArrowRight size={17} />
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={onPasteScreenshot}
+              disabled={ocrBusy !== null}
+              aria-busy={ocrBusy === "clipboard"}
+            >
+              {ocrBusy === "clipboard" ? (
+                <LoaderCircle size={16} className="spin" />
+              ) : (
+                <ClipboardPaste size={16} />
+              )}
+              {ocrBusy === "clipboard" ? "正在识别剪贴板…" : "粘贴截图"}
             </button>
             <button type="button" className="button button-secondary" onClick={onAdd}>
               <Pencil size={16} />
