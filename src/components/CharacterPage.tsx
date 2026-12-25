@@ -1,6 +1,5 @@
 import {
   ArrowRight,
-  BookOpen,
   Camera,
   Check,
   CircleAlert,
@@ -33,7 +32,6 @@ import {
   skillTargetFor,
 } from "../lib/format";
 import { getSkillCatalog, skillIcons, skillTierLabels } from "../skillCatalog";
-import { DATA_SNAPSHOT_DATE } from "../snapshotMeta";
 import type {
   Character,
   OcrBusy,
@@ -132,15 +130,9 @@ function ShortfallCard({
   const coverage = planReady ? percent(owned, total) : 0;
   return (
     <article className={`shortfall-card tone-${tone} ${covered ? "is-covered" : ""}`}>
-      <div className="shortfall-top">
-        <div className="shortfall-icon">{isExp ? <Zap size={20} /> : <Coins size={20} />}</div>
-        <span className={`status-chip ${covered ? "is-ok" : ""}`}>
-          <i />
-          {!planReady ? "计算中" : covered ? "已经备足" : "仍有缺口"}
-        </span>
-      </div>
-      <div className="shortfall-title">
-        <div>
+      <div className="shortfall-head">
+        <div className="shortfall-icon">{isExp ? <Zap size={18} /> : <Coins size={18} />}</div>
+        <div className="shortfall-heading">
           <span className="field-label">{isExp ? "经验还差" : "储备金还差"}</span>
           <p>
             {isExp
@@ -148,20 +140,26 @@ function ShortfallCard({
               : "七项师门技能升到目标上限所需游戏币"}
           </p>
         </div>
+        <span className={`status-chip ${covered ? "is-ok" : ""}`}>
+          <i />
+          {!planReady ? "计算中" : covered ? "已经备足" : "仍有缺口"}
+        </span>
       </div>
-      <div className="shortfall-number" aria-live="polite">
-        {planReady ? (
-          <>
-            <span>{compact.value}</span>
-            {compact.unit && <small>{compact.unit}</small>}
-            <em>{isExp ? "点" : "两"}</em>
-          </>
-        ) : (
-          <span className="calculating-number">···</span>
-        )}
-      </div>
-      <div className="shortfall-exact">
-        精确差额 <b>{exactNumber(shortfall)}</b> {isExp ? "点经验" : "两储备金"}
+      <div className="shortfall-summary">
+        <div className="shortfall-number" aria-live="polite">
+          {planReady ? (
+            <>
+              <span>{compact.value}</span>
+              {compact.unit && <small>{compact.unit}</small>}
+              <em>{isExp ? "点" : "两"}</em>
+            </>
+          ) : (
+            <span className="calculating-number">···</span>
+          )}
+        </div>
+        <div className="shortfall-exact">
+          精确差额 <b>{exactNumber(shortfall)}</b> {isExp ? "点经验" : "两储备金"}
+        </div>
       </div>
       <div className="coverage">
         <div className="coverage-head">
@@ -220,7 +218,8 @@ function CharacterDashboard({
         </div>
       )}
 
-      <section className="hero-card">
+      <div className="overview-row">
+        <section className="hero-card" aria-label="人物信息">
         <div className="hero-pattern" aria-hidden="true" />
         <div className="hero-left">
           <div className="hero-kicker">
@@ -287,23 +286,24 @@ function CharacterDashboard({
               : `再升 ${active.targetLevel - active.level} 级，并把 7 项技能补到上限。`}
           </p>
         </div>
-      </section>
+        </section>
 
-      <div className="shortfall-grid">
-        <ShortfallCard
-          tone="exp"
-          shortfall={plan?.expShortfall ?? 0}
-          owned={plan?.expOwned ?? active.currentExp}
-          total={plan?.totalExpNeeded ?? 0}
-          planReady={planReady}
-        />
-        <ShortfallCard
-          tone="reserve"
-          shortfall={plan?.reserveShortfall ?? 0}
-          owned={plan?.reserveOwned ?? active.reserve}
-          total={plan?.skillReserveNeeded ?? 0}
-          planReady={planReady}
-        />
+        <div className="shortfall-stack" aria-label="当前资源缺口">
+          <ShortfallCard
+            tone="exp"
+            shortfall={plan?.expShortfall ?? 0}
+            owned={plan?.expOwned ?? active.currentExp}
+            total={plan?.totalExpNeeded ?? 0}
+            planReady={planReady}
+          />
+          <ShortfallCard
+            tone="reserve"
+            shortfall={plan?.reserveShortfall ?? 0}
+            owned={plan?.reserveOwned ?? active.reserve}
+            total={plan?.skillReserveNeeded ?? 0}
+            planReady={planReady}
+          />
+        </div>
       </div>
 
       <div className="workspace-columns">
@@ -322,9 +322,8 @@ function CharacterDashboard({
             onPasteScreenshot={onPasteScreenshot}
           />
         </div>
-        <aside className="right-rail" aria-label="费用明细与计算口径">
+        <aside className="right-rail" aria-label="费用明细">
           <BillPanel active={active} plan={plan} planReady={planReady} loading={planLoading} />
-          <BasisPanel />
         </aside>
       </div>
     </div>
@@ -889,59 +888,6 @@ function BillResult({
       </b>
       <small className="bill-result-exact">精确值 {exactNumber(value)}</small>
     </div>
-  );
-}
-
-function BasisPanel() {
-  return (
-    <section className="panel basis-panel">
-      <div className="panel-heading">
-        <div>
-          <div className="section-eyebrow">METHODOLOGY</div>
-          <h2>计算口径</h2>
-        </div>
-        <span className="data-chip">
-          <BookOpen size={13} />
-          官方快照
-        </span>
-      </div>
-      <ol className="basis-list">
-        <li>
-          <span>01</span>
-          <p>
-            <b>人物经验</b>
-            按官方升级经验表，从当前等级逐级累加到目标等级。
-          </p>
-        </li>
-        <li>
-          <span>02</span>
-          <p>
-            <b>技能目标</b>
-            “跟随等级”时取目标等级 + 10，封顶 150；自定义最高 180 级。技能按攻略优先级排列，
-            主技能（如凌波城天地无极）决定其他技能的等级上限。
-          </p>
-        </li>
-        <li>
-          <span>03</span>
-          <p>
-            <b>所需合计</b>
-            经验 = 人物升级 + 七项技能；储备金 = 七项技能升级所需游戏币。
-          </p>
-        </li>
-        <li>
-          <span>04</span>
-          <p>
-            <b>当前差额</b>
-            所需合计减去已有资源，最低记 0。只有“储备金”参与抵扣，“存银”不参与。
-          </p>
-        </li>
-      </ol>
-      <div className="basis-source">
-        费用数据来自网易《梦幻西游》电脑版官方工具箱（{DATA_SNAPSHOT_DATE} 离线快照）；已内置凌波城、女儿村、
-        阴曹地府、化生寺、龙宫五个门派的技能档案。图标来自游戏截图，名称与日常顺序参考官方技能表和
-        对应玩法攻略。全程本地计算。
-      </div>
-    </section>
   );
 }
 

@@ -4,6 +4,8 @@
 
 ![梦幻成长账本界面](docs/screenshot.png)
 
+顶部概览采用左宽右窄的排布：左侧大卡片是人物信息与目标等级，右侧上下叠放“经验还差”和“储备金还差”。原先独立的“计算口径”卡片已从界面移除，计算说明仍保留在本文档。
+
 技能区用一排紧凑卡片显示游戏原版图标、技能名称、定位和分层标签，主技能放在最左侧并用深色卡片突出：
 
 ![凌波城技能优先级](docs/skills.png)
@@ -303,7 +305,7 @@ OCR 仍按截图格位读技能等级，界面再按门派档案映射为真实�
 - `GET /api/get_role_need_exp_to_grade?from_grade=55&to_grade=175&callback=cb` → `data.exp` 是 55→175 级升级经验合计（接口示例返回 **9,197,194,640**，与本地逐级求和一致）。
 - `GET /api/get_school_skill_upgrade_need?from_lv=1&to_lv=2&callback=cb` → `data.exp_sum` / `data.cash_sum` 是该区间的技能经验与游戏币（1→2 返回经验 0、游戏币 12，本地同样为 0 / 12）。
 
-**抓取时逐级落盘，运行时纯本地计算**：`scripts/fetch_official_data.py --refresh` 请求 `from_grade=0→1 … 174→175`（175 个单步）和 `from_lv=0→1 … 179→180`（180 个单步），把每个单步写入 [`scripts/official-snapshot.json`](scripts/official-snapshot.json) 的 `levels[i]` 与 `skills[i].exp / skills[i].money`（i 表示从 i 升到 i+1），然后生成 [`src-tauri/src/game_data.rs`](src-tauri/src/game_data.rs) 的 `LEVEL_EXP`、`SKILL_COST`，以及页面数据时间 [`src/snapshotMeta.ts`](src/snapshotMeta.ts)。应用运行和计算计划时**不访问接口**：人物升级经验是目标区间内的 `LEVEL_EXP` 求和，技能经验/储备金是区间内的 `SKILL_COST` 求和；总缺口再扣除当前已有资源。
+**抓取时逐级落盘，运行时纯本地计算**：`scripts/fetch_official_data.py --refresh` 请求 `from_grade=0→1 … 174→175`（175 个单步）和 `from_lv=0→1 … 179→180`（180 个单步），把每个单步写入 [`scripts/official-snapshot.json`](scripts/official-snapshot.json) 的 `levels[i]` 与 `skills[i].exp / skills[i].money`（i 表示从 i 升到 i+1），然后生成 [`src-tauri/src/game_data.rs`](src-tauri/src/game_data.rs) 的 `LEVEL_EXP`、`SKILL_COST`，以及快照时间元数据 [`src/snapshotMeta.ts`](src/snapshotMeta.ts)。应用运行和计算计划时**不访问接口**：人物升级经验是目标区间内的 `LEVEL_EXP` 求和，技能经验/储备金是区间内的 `SKILL_COST` 求和；总缺口再扣除当前已有资源。
 
 当前本地快照的 `fetched_at` 为 **2026-12-25**（北京时间，JSON 中还保存了 `schema`、`source`、`api_base`、两个 `endpoints` 和逐级数据）。本次刷新还通过 `--refresh` 自带的远端校验：对 55→175、0→175、师门 1→2、师门 0→180 四组范围响应与本地逐级求和逐一比对，全部一致；Rust 测试也会把编译表与本地快照逐项核对。
 
