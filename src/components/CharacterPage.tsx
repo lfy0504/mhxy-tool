@@ -880,44 +880,45 @@ function BillPanel({
         </div>
       ) : (
         <>
-          <div className="bill-group">
-            <div className="bill-group-title">
-              <Zap size={15} />
-              经验账单
-            </div>
-            <BillRow
-              label={`人物升级（${plan.targetLevel - plan.currentLevel} 级）`}
-              value={plan.characterExpNeeded}
-            />
-            <BillRow label="七项技能（按各卡片目标）" value={plan.skillExpNeeded} />
-            <BillRow label="所需经验合计" value={plan.totalExpNeeded} strong divider />
-            <BillRow label="现有可用经验" value={plan.expOwned} muted minus />
-            <BillResult
-              label={plan.expShortfall > 0 ? "经验还差" : "经验已备足"}
-              value={plan.expShortfall}
-              tone="exp"
-              ok={plan.expShortfall === 0}
-            />
-          </div>
-          <div className="bill-rule" />
-          <div className="bill-group">
-            <div className="bill-group-title">
-              <Coins size={15} />
-              储备金账单
-            </div>
-            <BillRow label="师门技能升级所需" value={plan.skillReserveNeeded} />
-            <BillRow label="现有储备金" value={plan.reserveOwned} muted minus />
-            <BillResult
-              label={plan.reserveShortfall > 0 ? "储备金还差" : "储备金已备足"}
-              value={plan.reserveShortfall}
-              tone="reserve"
-              ok={plan.reserveShortfall === 0}
-            />
+          <div className="bill-ledger">
+            <section className="bill-ledger-column tone-exp">
+              <div className="bill-group-title">
+                <Zap size={13} />
+                经验账单
+              </div>
+              <BillRow
+                label={`人物升级 ${plan.targetLevel - plan.currentLevel}级`}
+                value={plan.characterExpNeeded}
+              />
+              <BillRow label="七项技能" value={plan.skillExpNeeded} />
+              <BillRow label="所需合计" value={plan.totalExpNeeded} strong divider />
+              <BillRow label="已有经验" value={plan.expOwned} muted minus />
+              <BillResult
+                label={plan.expShortfall > 0 ? "经验还差" : "经验已备足"}
+                value={plan.expShortfall}
+                tone="exp"
+                ok={plan.expShortfall === 0}
+              />
+            </section>
+            <section className="bill-ledger-column tone-reserve">
+              <div className="bill-group-title">
+                <Coins size={13} />
+                储备金账单
+              </div>
+              <BillRow label="技能升级" value={plan.skillReserveNeeded} />
+              <BillRow label="已有储备金" value={plan.reserveOwned} muted minus />
+              <BillResult
+                label={plan.reserveShortfall > 0 ? "储备金还差" : "储备金已备足"}
+                value={plan.reserveShortfall}
+                tone="reserve"
+                ok={plan.reserveShortfall === 0}
+              />
+            </section>
           </div>
           <div className="bill-memory-note">
-            <ShieldCheck size={14} />
+            <ShieldCheck size={12} />
             <span>
-              只抵扣第三张截图的“储备”。存银 {compactText(active.cash)} 两仅展示，不参与计算。
+              只用储备金抵扣；存银 {compactText(active.cash)} 两仅展示，不参与计算。
             </span>
           </div>
         </>
@@ -969,7 +970,10 @@ function BillResult({
 }) {
   const compact = compactAmount(value);
   return (
-    <div className={`bill-result tone-${tone} ${ok ? "is-ok" : ""}`}>
+    <div
+      className={`bill-result tone-${tone} ${ok ? "is-ok" : ""}`}
+      title={`精确值 ${exactNumber(value)}`}
+    >
       <span>{label}</span>
       <b>
         {ok ? (
@@ -980,11 +984,9 @@ function BillResult({
           <>
             <span>{compact.value}</span>
             {compact.unit && <small>{compact.unit}</small>}
-            <em>{tone === "exp" ? "点" : "两"}</em>
           </>
         )}
       </b>
-      <small className="bill-result-exact">精确值 {exactNumber(value)}</small>
     </div>
   );
 }
