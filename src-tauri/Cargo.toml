@@ -38,7 +38,10 @@ windows = { version = "0.61", features = [
 ] }
 
 [profile.release]
-panic = "abort"
+# Keep unwinding enabled so the isolated OCR worker can turn a panic into a JSON error.
+# An aborting OCR child is also contained by the parent process, but unwinding preserves
+# the original diagnostic message instead of only an exit code.
+panic = "unwind"
 codegen-units = 1
 lto = true
 opt-level = "s"

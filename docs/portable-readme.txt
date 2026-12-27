@@ -7,7 +7,8 @@
 2. 双击 mhxy-growth-ledger.exe 启动。如果解压目录里有 WebView2Loader.dll，
    请把它和 exe 放在一起，不要单独移走。
 3. 需要 Windows 10/11 x64、Microsoft Edge WebView2 Runtime，以及
-   Windows 的简体中文 OCR 语言能力。
+   Windows 的简体中文 OCR 语言能力。OCR 在独立短命子进程中运行：缺少语言包、
+   OCR 组件崩溃或异常退出时会显示中文错误提示，不会带走主窗口和角色数据。
 
 使用
 ----

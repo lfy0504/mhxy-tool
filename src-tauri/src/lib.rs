@@ -3,6 +3,7 @@ mod clipboard;
 mod game_data;
 mod models;
 mod ocr;
+mod ocr_worker;
 mod skills;
 #[cfg(test)]
 mod snapshot_consistency_tests;
@@ -54,16 +55,21 @@ fn calculate_plan(character: Character) -> Result<UpgradePlan, String> {
 
 #[tauri::command]
 async fn recognize_screenshot(path: String, kind: String) -> Result<OcrRecognition, String> {
-    tauri::async_runtime::spawn_blocking(move || ocr::recognize_screenshot(&path, &kind))
+    tauri::async_runtime::spawn_blocking(move || ocr_worker::recognize_screenshot(&path, &kind))
         .await
         .map_err(|error| format!("截图识别任务异常：{error}"))?
 }
 
 #[tauri::command]
 async fn recognize_clipboard(kind: Option<String>) -> Result<OcrRecognition, String> {
-    tauri::async_runtime::spawn_blocking(move || clipboard::recognize_clipboard(kind.as_deref()))
+    tauri::async_runtime::spawn_blocking(move || ocr_worker::recognize_clipboard(kind.as_deref()))
         .await
         .map_err(|error| format!("剪贴板截图识别任务异常：{error}"))?
+}
+
+/// Handles the hidden `--ocr-worker` mode before Tauri creates any window.
+pub fn run_ocr_worker_if_requested() -> bool {
+    ocr_worker::run_if_requested()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
