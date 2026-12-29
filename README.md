@@ -21,7 +21,7 @@
 - **三张截图，三类字段**
   - 人物状态：角色名称、门派、当前等级、升级经验、获得经验。
   - 师门技能：主技能面板里的 7 项技能等级。
-  - 道具行囊：当前储备金与存银。
+  - 道具行囊：当前储备金与存银，以及左上角的角色头像（按窗口位置裁剪成 115×115 的 PNG，随角色数据保存并显示在角色卡片与侧边栏）。
 - **目标等级规划**：输入目标等级后实时计算人物升级经验、7 项师门技能经验、合计所需经验、所需储备金，以及分别还差多少。
 - **单技能目标与初始方案**：每张技能卡可单独设置目标等级；点“初始方案”不会改你当前选择的人物目标等级，而是以该目标计算技能目标：只把主技能和核心输出技能（化生寺为核心治疗）两项设为 `min(人物目标等级 + 10, 150)`；其余技能保持当前等级。若人物升级的技能门槛不足 5 项达标，会按攻略顺序把必要的后续技能补到门槛。例如目标 70 级时天地无极、气吞山河到 80 级；目标 129 级时两项到 139 级，并把法天象地 / 诛魔 / 啸傲补到 86 级门槛。
 - **升级技能门槛（20–120 级）**：升级前按当前人物等级检查，至少有 5 项师门技能要达到规定等级。界面会显示是否满足、需要多少级、已有几项达标；不足时明确显示还差几项，并保留未补齐方案的账单供对照。
@@ -96,16 +96,16 @@ npm run tauri build
 .\scripts\package_portable.ps1
 ```
 
-它会生成 `release-artifacts/mhxy-growth-ledger_0.6.0_windows-x64-portable.zip`：解压后即可运行 exe，里面带有中文 `README.txt`；如果构建产物需要 `WebView2Loader.dll`（例如本机 GNU 工具链），也会一并打包。同时生成 `.sha256` 校验文件。`release-artifacts/` 不提交到 Git，是一次性的发布产物。
+它会生成 `release-artifacts/mhxy-growth-ledger_0.7.0_windows-x64-portable.zip`：解压后即可运行 exe，里面带有中文 `README.txt`；如果构建产物需要 `WebView2Loader.dll`（例如本机 GNU 工具链），也会一并打包。同时生成 `.sha256` 校验文件。`release-artifacts/` 不提交到 Git，是一次性的发布产物。
 
 仓库带有 [`.github/workflows/release.yml`](.github/workflows/release.yml)：只要仓库已有 GitHub 远程仓库，推送一个与 `package.json` 版本一致的版本标签，就会在 GitHub 的 Windows runner 上重新构建安装程序、便携 ZIP 和校验文件，并发布到 GitHub Release。发布资产统一使用 ASCII 文件名：`mhxy-growth-ledger_<版本>_windows-x64-portable.zip`、同名 `.sha256` 和 `mhxy-growth-ledger_<版本>_windows-x64-setup.exe`。
 
 ```powershell
-git tag v0.6.0
-git push origin v0.6.0
+git tag v0.7.0
+git push origin v0.7.0
 ```
 
-也可以在该仓库的 **Actions → Release Windows build → Run workflow** 里手动输入 `v0.6.0` 触发。工作流只使用 GitHub 自动提供的 `GITHUB_TOKEN`（需要 `contents: write`，文件里已声明），不需要把个人令牌存进仓库。发布新版本前，请同时修改 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 的版本号，否则工作流会因为标签与程序版本不一致而停止。
+也可以在该仓库的 **Actions → Release Windows build → Run workflow** 里手动输入 `v0.7.0` 触发。工作流只使用 GitHub 自动提供的 `GITHUB_TOKEN`（需要 `contents: write`，文件里已声明），不需要把个人令牌存进仓库。发布新版本前，请同时修改 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 的版本号，否则工作流会因为标签与程序版本不一致而停止。
 
 如果使用 GNU 版 Rust 工具链，需要让 Cargo 找到 `gcc`、`dlltool`、`as`、`windres`。可把 MinGW 的 `bin` 放到 `PATH` 最前面，并设置：
 
@@ -345,9 +345,10 @@ python scripts/fetch_official_data.py            # 纯离线：从本地快照�
    - 主技能 450×460（旧版 444×459 与本次四张 445–452px 宽的面板都落在容差内）；
    - 道具行囊 311×451。
 2. 人物状态、道具行囊按固定字段区域裁剪、放大和调整对比度，再逐字段交给 Windows OCR。比整图识别更抗游戏背景的细横纹。
-3. 主技能属性和图标布局在五个门派间有 1–5px 的位移：OCR 会在归一化后的左上技能区自动定位 7 个亮色等级胶囊，按中心点归入七个视觉槽位，再逐个裁剪并交给 OCR。这样旧版凌波城截图和四张新面板用同一套流程识别，不再依赖某个截图的固定坐标。数值只保留 OCR 行中的 ASCII 数字。
-4. 人物截图的姓名区域会先清理示例里遮住前两个字的高亮鼠标指针；名字末尾的小假名“く”容易读成相似括号，命中常见误识别时纠正为“く”并给出警告。
-5. Windows OCR 不在主进程里直接运行：程序用同一个 exe 加 `--ocr-worker` 启动一个不创建窗口的短命子进程，完成一个截图请求后通过 JSON 返回结果。子进程 panic 会被捕获为错误，子进程因原生 OCR 故障异常退出也会由父进程转成界面提示；两种情况下主窗口和角色数据都不会退出。发布配置也从 `panic = "abort"` 改为 `panic = "unwind"`，以保留子进程里的错误详情。
+3. 道具行囊窗口的“储备金 / 存银”会尝试多组放大与对比度并取数字最长的一次，避免个别缩放漏读数字；Windows OCR 会直接丢弃只有一个字符的文本行，因此两个金额都读不到数字时会平铺字段左侧数字区域再识别，`0` 这类单数字金额也能读回。窗口同时按归一化后的固定框 (43,24)–(158,139) 裁出角色头像，编码成 PNG data URL 随识别结果返回；界面在识别行囊截图时把它写入当前角色的 `avatar` 字段，并同步显示在人物卡片头像和侧边栏小头像中。旧数据没有该字段时仍显示姓名首字，非法或超长的头像值在保存时会清空。
+4. 主技能属性和图标布局在五个门派间有 1–5px 的位移：OCR 会在归一化后的左上技能区自动定位 7 个亮色等级胶囊，按中心点归入七个视觉槽位，再逐个裁剪并交给 OCR。这样旧版凌波城截图和四张新面板用同一套流程识别，不再依赖某个截图的固定坐标。数值只保留 OCR 行中的 ASCII 数字。
+5. 人物截图的姓名区域会先清理示例里遮住前两个字的高亮鼠标指针；名字末尾的小假名“く”容易读成相似括号，命中常见误识别时纠正为“く”并给出警告。
+6. Windows OCR 不在主进程里直接运行：程序用同一个 exe 加 `--ocr-worker` 启动一个不创建窗口的短命子进程，完成一个截图请求后通过 JSON 返回结果。子进程 panic 会被捕获为错误，子进程因原生 OCR 故障异常退出也会由父进程转成界面提示；两种情况下主窗口和角色数据都不会退出。发布配置也从 `panic = "abort"` 改为 `panic = "unwind"`，以保留子进程里的错误详情。
 
 剪贴板图片的路径是：
 
@@ -443,7 +444,7 @@ Windows 上数据保存在：
 ## 验证
 
 - `npm run build`：TypeScript 严格检查、Vite 生产构建通过。
-- `cargo test --manifest-path src-tauri/Cargo.toml`：39 项 Rust 测试通过，包含：
+- `cargo test --manifest-path src-tauri/Cargo.toml`：44 项 Rust 测试通过，包含：
   - 官方逐级快照含 175 条角色升级经验与 180 条师门技能成本；编译进程序的 `LEVEL_EXP`、`SKILL_COST` 与本地快照逐项一致；
   - 接口范围合计与本地逐级求和对齐：角色 55→175 = 9,197,194,640、0→175 = 9,208,633,738；师门 1→2 = 经验 0 / 游戏币 12、0→180 = 经验 660,314,302 / 游戏币 212,923,395；
   - 三张真实示例截图的 OCR 字段全部命中；

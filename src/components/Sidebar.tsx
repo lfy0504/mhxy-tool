@@ -110,8 +110,16 @@ export function Sidebar({
                   aria-current={active ? "true" : undefined}
                   title={`切换到 ${character.name}`}
                 >
-                  <span className={`mini-avatar tone-${character.id.charCodeAt(0) % 3}`}>
-                    {character.name.slice(0, 1) || "角"}
+                  <span
+                    className={`mini-avatar tone-${character.id.charCodeAt(0) % 3}${
+                      character.avatar ? " has-avatar" : ""
+                    }`}
+                  >
+                    {character.avatar ? (
+                      <img src={character.avatar} alt="" />
+                    ) : (
+                      character.name.slice(0, 1) || "角"
+                    )}
                   </span>
                   <span className="character-copy">
                     <span className="character-name">{character.name || "未命名角色"}</span>

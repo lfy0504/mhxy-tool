@@ -228,8 +228,12 @@ function CharacterDashboard({
             <i>PROFILE</i>
           </div>
           <div className="hero-identity">
-            <div className="hero-avatar">
-              <span>{initial}</span>
+            <div className={`hero-avatar${active.avatar ? " has-avatar" : ""}`}>
+              {active.avatar ? (
+                <img src={active.avatar} alt={`${active.name || "角色"}的头像`} />
+              ) : (
+                <span>{initial}</span>
+              )}
               <small>{active.level}</small>
             </div>
             <div className="hero-name-block">

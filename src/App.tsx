@@ -305,7 +305,10 @@ export default function App() {
       } else {
         next.reserve = result.reserve;
         next.cash = result.cash;
-        detail = `储备金 ${result.reserve.toLocaleString("zh-CN")} 两 · 存银 ${result.cash.toLocaleString("zh-CN")} 两`;
+        if (result.avatar) next.avatar = result.avatar;
+        detail = `储备金 ${result.reserve.toLocaleString("zh-CN")} 两 · 存银 ${result.cash.toLocaleString("zh-CN")} 两${
+          result.avatar ? " · 头像已更新" : ""
+        }`;
       }
 
       applyLocalCharacter(next, true);

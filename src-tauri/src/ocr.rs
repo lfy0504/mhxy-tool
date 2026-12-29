@@ -34,7 +34,7 @@ mod platform {
     use crate::game_data::{LEVEL_EXP, MAX_CHARACTER_LEVEL, MAX_SKILL_LEVEL, SKILL_SLOT_COUNT};
     use crate::models::{
         now_millis, BagRecognition, CharacterRecognition, OcrRecognition, SkillLevel,
-        SkillRecognition,
+        SkillRecognition, AVATAR_DATA_URL_PREFIX,
     };
 
     const CHAR_SIZE: (u32, u32) = (254, 446);
@@ -43,6 +43,8 @@ mod platform {
     // their pixels instead of relying on one version's exact offsets.
     const SKILL_SIZE: (u32, u32) = (450, 460);
     const BAG_SIZE: (u32, u32) = (311, 451);
+    /// Character portrait frame inside the normalised 道具行囊 window.
+    const BAG_AVATAR_RECT: Rect = (43, 24, 158, 139);
     const ASPECT_TOLERANCE: f32 = 0.045;
     static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -218,13 +220,14 @@ mod platform {
     fn clean_name_cursor(image: &RgbImage) -> RgbImage {
         let mut output = image.clone();
         let (width, height) = image.dimensions();
-        let mut mask = vec![vec![false; width as usize]; 50usize.min(height as usize)];
+        const CURSOR_ROWS: usize = 52;
+        let mut mask = vec![vec![false; width as usize]; CURSOR_ROWS.min(height as usize)];
         let saturation = |pixel: &Rgb<u8>| {
             let max = pixel.0.iter().copied().max().unwrap_or(0) as i32;
             let min = pixel.0.iter().copied().min().unwrap_or(0) as i32;
             max - min
         };
-        for y in 0..52.min(height as usize) {
+        for y in 0..CURSOR_ROWS.min(height as usize) {
             for x in 116..155.min(width as usize) {
                 if saturation(image.get_pixel(x as u32, y as u32)) > 35 {
                     mask[y][x] = true;
@@ -279,7 +282,9 @@ mod platform {
         let image = load_normalized(path, CHAR_SIZE)?;
         let image = clean_name_cursor(&image);
 
-        let level_lines = ocr_lines(engine, &crop_scaled(&image, (52, 26, 92, 52), 3, 1.0, None))?;
+        // Wider than the reference panel's capsule so slightly narrower 251×449 captures
+        // (where the level capsule sits a few pixels further left) keep both digits.
+        let level_lines = ocr_lines(engine, &crop_scaled(&image, (46, 26, 94, 52), 3, 1.0, None))?;
         let level_u64 = parse_u64_lines(&level_lines, "角色等级")?;
         if !(1..=MAX_CHARACTER_LEVEL as u64).contains(&level_u64) {
             return Err(format!(
@@ -290,9 +295,10 @@ mod platform {
 
         let raw_name = compact_text(&ocr_lines(
             engine,
-            // A 3× crop with a little extra contrast separates the two adjacent 天 glyphs
-            // more reliably than the 2× pass on Rust's Lanczos implementation.
-            &crop_scaled(&image, (120, 20, 253, 60), 3, 1.4, None),
+            // Crop the capsule tightly and keep a little extra contrast: a 3× pass over the
+            // wider box merged 「如意」 into 「怠」 on 251×449 captures, while this 2× crop
+            // separates both 「天天开心」 and 「月月如意」.
+            &crop_scaled(&image, (132, 20, 250, 58), 2, 1.6, None),
         )?);
         let mut warnings = Vec::new();
         let mut name_chars: Vec<char> = raw_name.chars().collect();
@@ -319,14 +325,14 @@ mod platform {
         let upgrade_exp = parse_u64_lines(
             &ocr_lines(
                 engine,
-                &crop_scaled(&image, (84, 393, 191, 418), 3, 1.0, None),
+                &crop_scaled(&image, (74, 391, 195, 419), 3, 1.0, None),
             )?,
             "升级经验",
         )?;
         let current_exp = parse_u64_lines(
             &ocr_lines(
                 engine,
-                &crop_scaled(&image, (84, 420, 196, 445), 3, 1.0, None),
+                &crop_scaled(&image, (74, 418, 198, 446), 3, 1.0, None),
             )?,
             "获得经验",
         )?;
@@ -510,29 +516,139 @@ mod platform {
         Ok(SkillRecognition { levels, warnings })
     }
 
+    fn extract_avatar(image: &RgbImage) -> Result<String, String> {
+        let (x1, y1, x2, y2) = BAG_AVATAR_RECT;
+        if x2 > image.width() || y2 > image.height() || x1 >= x2 || y1 >= y2 {
+            return Err("截图尺寸不足，无法提取头像".into());
+        }
+        let portrait = crop_imm(image, x1, y1, x2 - x1, y2 - y1).to_image();
+        let mut png = Vec::new();
+        portrait
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .map_err(|error| format!("无法编码头像图片：{error}"))?;
+        Ok(format!("{AVATAR_DATA_URL_PREFIX}{}", base64_encode(&png)))
+    }
+
+    /// Minimal standard (padded) base64 encoder for the portrait PNG data URL.
+    fn base64_encode(bytes: &[u8]) -> String {
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
+        for chunk in bytes.chunks(3) {
+            let first = chunk[0] as u32;
+            let second = chunk.get(1).copied().unwrap_or(0) as u32;
+            let third = chunk.get(2).copied().unwrap_or(0) as u32;
+            let triple = (first << 16) | (second << 8) | third;
+            encoded.push(ALPHABET[((triple >> 18) & 0x3F) as usize] as char);
+            encoded.push(ALPHABET[((triple >> 12) & 0x3F) as usize] as char);
+            encoded.push(if chunk.len() > 1 {
+                ALPHABET[((triple >> 6) & 0x3F) as usize] as char
+            } else {
+                '='
+            });
+            encoded.push(if chunk.len() > 2 {
+                ALPHABET[(triple & 0x3F) as usize] as char
+            } else {
+                '='
+            });
+        }
+        encoded
+    }
+
+    /// Windows OCR drops text lines that contain only one character, so a value such as
+    /// 「存银 0」 comes back as an empty result. Repeating the leading digit cell three times
+    /// side by side gives the engine enough glyphs to read; identical digits collapse back to
+    /// the single original digit. Multi-digit values never need this fallback.
+    fn ocr_single_digit_fallback(
+        engine: &OcrEngine,
+        image: &RgbImage,
+        rect: Rect,
+    ) -> Result<Option<u64>, String> {
+        let x1 = rect.0;
+        let y1 = rect.1 + 1;
+        let width = 30.min(image.width().saturating_sub(x1));
+        let height = 21.min(image.height().saturating_sub(y1));
+        if width == 0 || height == 0 {
+            return Ok(None);
+        }
+        let cell = crop_imm(image, x1, y1, width, height).to_image();
+        let mut tiled = RgbImage::new(width * 3, height);
+        for copy in 0..3 {
+            image::imageops::replace(&mut tiled, &cell, (copy * width) as i64, 0);
+        }
+        let scaled = resize(
+            &tiled,
+            tiled.width() * 3,
+            tiled.height() * 3,
+            FilterType::Lanczos3,
+        );
+        let digits = digits_from_lines(&ocr_lines(engine, &scaled)?);
+        let mut chars = digits.chars();
+        let Some(first) = chars.next() else {
+            return Ok(None);
+        };
+        if chars.all(|character| character == first) {
+            return Ok(first.to_digit(10).map(u64::from));
+        }
+        Ok(None)
+    }
+
+    fn parse_amount(
+        engine: &OcrEngine,
+        image: &RgbImage,
+        rect: Rect,
+        label: &str,
+    ) -> Result<u64, String> {
+        // Several passes guard against occasional dropped digits (e.g. 「337251」 read as
+        // 「3312」 at one scale); keep the candidate with the most digits.
+        let mut best_digits: Option<String> = None;
+        for (scale, contrast) in [(4, 1.2), (3, 1.0), (3, 1.2)] {
+            let lines = ocr_lines(engine, &crop_scaled(image, rect, scale, contrast, None))?;
+            let digits = digits_from_lines(&lines);
+            if digits.is_empty() {
+                continue;
+            }
+            if best_digits
+                .as_ref()
+                .map_or(true, |best| digits.len() > best.len())
+            {
+                best_digits = Some(digits);
+            }
+        }
+        if let Some(digits) = best_digits {
+            return digits
+                .parse::<u64>()
+                .map_err(|_| format!("{label}识别结果不是有效数字，请重试或手动填写"));
+        }
+        if let Some(single) = ocr_single_digit_fallback(engine, image, rect)? {
+            return Ok(single);
+        }
+        Err(format!(
+            "没有识别出{label}，请确认截图完整后重试，或在“编辑资料”中手动填写"
+        ))
+    }
+
     fn recognize_bag(path: &str, engine: &OcrEngine) -> Result<BagRecognition, String> {
         let image = load_normalized(path, BAG_SIZE)?;
-        let reserve = parse_u64_lines(
-            &ocr_lines(
-                engine,
-                &crop_scaled(&image, (60, 145, 140, 168), 3, 1.2, None),
-            )?,
-            "储备金",
-        )?;
-        let cash = parse_u64_lines(
-            &ocr_lines(
-                engine,
-                &crop_scaled(&image, (60, 169, 145, 192), 3, 1.2, None),
-            )?,
-            "存银",
-        )?;
+        let reserve = parse_amount(engine, &image, (60, 145, 140, 168), "储备金")?;
+        let cash = parse_amount(engine, &image, (60, 169, 145, 192), "存银")?;
         let mut warnings = Vec::new();
         if reserve > 9_999_999_999 || cash > 9_999_999_999 {
             warnings.push("识别出的金额异常偏大，请核对是否误识了其他数字".into());
         }
+        let avatar = match extract_avatar(&image) {
+            Ok(data_url) => Some(data_url),
+            Err(error) => {
+                warnings.push(format!(
+                    "金额已识别，但头像未能提取（{error}），可重新粘贴行囊截图"
+                ));
+                None
+            }
+        };
         Ok(BagRecognition {
             reserve,
             cash,
+            avatar,
             warnings,
         })
     }
@@ -576,7 +692,117 @@ mod platform {
             let bag = recognize_bag(&fixture("bag.png"), &engine).unwrap();
             assert_eq!(bag.reserve, 65_999);
             assert_eq!(bag.cash, 1_185_607);
+            let avatar = bag.avatar.as_deref().expect("portrait extracted from bag");
+            assert!(avatar.starts_with("data:image/png;base64,"));
+            let png = decode_base64(&avatar["data:image/png;base64,".len()..]).unwrap();
+            let portrait = image::load_from_memory(&png).unwrap();
+            assert_eq!((portrait.width(), portrait.height()), (115, 115));
             assert!(bag.warnings.is_empty());
+        }
+
+        #[test]
+        fn base64_encoder_matches_standard_padding() {
+            assert_eq!(base64_encode(b""), "");
+            assert_eq!(base64_encode(b"M"), "TQ==");
+            assert_eq!(base64_encode(b"Ma"), "TWE=");
+            assert_eq!(base64_encode(b"Man"), "TWFu");
+            assert_eq!(base64_encode(b"hello world"), "aGVsbG8gd29ybGQ=");
+        }
+
+        #[test]
+        fn extracts_a_plain_png_portrait_from_bag_image() {
+            let image = load_normalized(&fixture("bag.png"), BAG_SIZE).unwrap();
+            let avatar = extract_avatar(&image).unwrap();
+            let prefix = "data:image/png;base64,";
+            assert!(avatar.starts_with(prefix));
+            let png = decode_base64(&avatar[prefix.len()..]).unwrap();
+            let portrait = image::load_from_memory(&png).unwrap().to_rgb8();
+            assert_eq!((portrait.width(), portrait.height()), (115, 115));
+        }
+
+        fn decode_base64(text: &str) -> Result<Vec<u8>, String> {
+            let value = |byte: u8| -> Option<u32> {
+                match byte {
+                    b'A'..=b'Z' => Some((byte - b'A') as u32),
+                    b'a'..=b'z' => Some((byte - b'a' + 26) as u32),
+                    b'0'..=b'9' => Some((byte - b'0' + 52) as u32),
+                    b'+' => Some(62),
+                    b'/' => Some(63),
+                    _ => None,
+                }
+            };
+            if text.len() % 4 != 0 {
+                return Err("length".into());
+            }
+            let mut out = Vec::new();
+            for chunk in text.as_bytes().chunks(4) {
+                let pad = chunk.iter().filter(|byte| **byte == b'=').count();
+                if pad > 2 {
+                    return Err("padding".into());
+                }
+                let mut triple = 0u32;
+                for byte in &chunk[..4 - pad] {
+                    triple = (triple << 6) | value(*byte).ok_or("alphabet")?;
+                }
+                triple <<= 6 * pad as u32;
+                out.push((triple >> 16) as u8);
+                if pad < 2 {
+                    out.push((triple >> 8) as u8);
+                }
+                if pad < 1 {
+                    out.push(triple as u8);
+                }
+            }
+            Ok(out)
+        }
+
+        #[test]
+        fn recognizes_the_narrower_character_capture() {
+            let engine = match create_engine() {
+                Ok(engine) => engine,
+                Err(error) => {
+                    eprintln!("Skipping Windows OCR fixture test: {error}");
+                    return;
+                }
+            };
+
+            // 251×449 capture whose cursor covers the 称谓 row instead of the name field,
+            // with two 7-digit exp values. It used to panic in clean_name_cursor (mask had
+            // 50 rows while the first pass looped to row 52) and clip leading digits.
+            let character =
+                recognize_character(&fixture("character_251x449.png"), &engine).unwrap();
+            assert_eq!(character.name, "月月如意く");
+            assert_eq!(character.sect, "化生寺");
+            assert_eq!(character.level, 65);
+            assert_eq!(character.upgrade_exp, 1_382_356);
+            assert_eq!(character.current_exp, 2_057_436);
+            assert!(
+                character.warnings.iter().all(|w| w.contains("「く」")),
+                "{:?}",
+                character.warnings
+            );
+        }
+
+        #[test]
+        fn recognizes_bag_with_zero_cash() {
+            let engine = match create_engine() {
+                Ok(engine) => engine,
+                Err(error) => {
+                    eprintln!("Skipping Windows OCR fixture test: {error}");
+                    return;
+                }
+            };
+
+            // Windows OCR returns no line for the isolated 「0」 in 存银; the bag flow has
+            // to fall back to the tiled single-digit pass instead of failing the screenshot.
+            let bag = recognize_bag(&fixture("bag_zero_cash.png"), &engine).unwrap();
+            assert_eq!(bag.reserve, 337_251);
+            assert_eq!(bag.cash, 0);
+            assert!(bag
+                .avatar
+                .as_deref()
+                .is_some_and(|avatar| avatar.starts_with("data:image/png;base64,")));
+            assert!(bag.warnings.is_empty(), "{:?}", bag.warnings);
         }
 
         #[test]

@@ -198,6 +198,29 @@ mod tests {
     }
 
     #[test]
+    fn avatar_survives_save_and_invalid_values_are_dropped() {
+        let store = temp_store("avatar");
+        let added = store.add_character().unwrap();
+        let id = added.selected_id.unwrap();
+        let mut character = added.characters.into_iter().next().unwrap();
+        assert!(character.avatar.is_empty());
+
+        character.avatar = "data:image/png;base64,iVBORw0KGgo=".into();
+        let saved = store.save_character(character.clone()).unwrap();
+        let path = store.path().to_path_buf();
+        drop(store);
+        let reloaded = PersistentStore::load(path).unwrap();
+        let data = reloaded.snapshot().unwrap();
+        let kept = data.characters.iter().find(|item| item.id == id).unwrap();
+        assert_eq!(kept.avatar, "data:image/png;base64,iVBORw0KGgo=");
+        assert_eq!(saved.characters[0].avatar, kept.avatar);
+
+        character.avatar = "https://example.com/a.png".into();
+        let cleared = reloaded.save_character(character).unwrap();
+        assert!(cleared.characters[0].avatar.is_empty());
+    }
+
+    #[test]
     fn selection_and_deletion_work_across_multiple_characters() {
         let store = temp_store("selection");
         let first = store.add_character().unwrap();

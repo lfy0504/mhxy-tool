@@ -20,6 +20,8 @@ export type Character = {
   customSkillTarget: number;
   /** Optional per-skill targets in visual-slot order; empty means use the shared skill target. */
   skillTargets: number[];
+  /** PNG data URL of the portrait extracted from the 道具行囊 screenshot; empty shows initials. */
+  avatar: string;
   createdAt: number;
   updatedAt: number;
 };
@@ -108,6 +110,7 @@ export type OcrRecognition =
       kind: "bag";
       reserve: number;
       cash: number;
+      avatar: string | null;
       warnings: string[];
     };
 

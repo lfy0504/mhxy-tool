@@ -188,6 +188,11 @@ mod tests {
                 ("bag", OcrRecognition::Bag(recognition)) => {
                     assert_eq!(recognition.reserve, 65_999);
                     assert_eq!(recognition.cash, 1_185_607);
+                    let avatar = recognition
+                        .avatar
+                        .expect("bag recognition extracts the portrait");
+                    assert!(avatar.starts_with("data:image/png;base64,"));
+                    assert!(avatar.len() > 5_000);
                 }
                 ("character", OcrRecognition::Character(recognition)) => {
                     assert_eq!(recognition.name, "天天开心く");

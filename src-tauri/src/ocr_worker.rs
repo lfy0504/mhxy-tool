@@ -182,6 +182,7 @@ mod tests {
         OcrRecognition::Bag(BagRecognition {
             reserve: 65_999,
             cash: 1_185_607,
+            avatar: None,
             warnings: vec![],
         })
     }

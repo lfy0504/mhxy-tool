@@ -5,6 +5,9 @@ use crate::game_data::{AUTO_SKILL_CAP, SKILL_SLOT_COUNT};
 use crate::skills::SkillTier;
 
 pub const DATA_VERSION: u32 = 1;
+pub const AVATAR_DATA_URL_PREFIX: &str = "data:image/png;base64,";
+/// Roughly 180 KB of PNG bytes; the cropped 115×115 portrait is far smaller.
+pub const MAX_AVATAR_DATA_URL_LEN: usize = 240_000;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -44,6 +47,10 @@ pub struct Character {
     /// Empty means every skill falls back to `target_skill_mode` / `custom_skill_target`.
     #[serde(default)]
     pub skill_targets: Vec<u32>,
+    /// Character portrait cropped from the 道具行囊 screenshot as a PNG data URL.
+    /// Empty means the UI falls back to the initial-letter avatar.
+    #[serde(default)]
+    pub avatar: String,
     pub created_at: u64,
     pub updated_at: u64,
 }
@@ -66,6 +73,7 @@ impl Character {
             target_skill_mode: SkillTargetMode::Auto,
             custom_skill_target: AUTO_SKILL_CAP,
             skill_targets: Vec::new(),
+            avatar: String::new(),
             created_at: now,
             updated_at: now,
         }
@@ -94,6 +102,7 @@ impl Character {
             target_skill_mode: SkillTargetMode::Auto,
             custom_skill_target: AUTO_SKILL_CAP,
             skill_targets: Vec::new(),
+            avatar: String::new(),
             created_at: now,
             updated_at: now,
         }
@@ -131,6 +140,11 @@ impl Character {
             }
         }
         self.skills.sort_by_key(|skill| skill.slot);
+        let avatar_ok = self.avatar.starts_with(AVATAR_DATA_URL_PREFIX)
+            && self.avatar.len() <= MAX_AVATAR_DATA_URL_LEN;
+        if !avatar_ok {
+            self.avatar.clear();
+        }
         if self.created_at == 0 {
             self.created_at = now;
         }
@@ -250,6 +264,9 @@ pub struct SkillRecognition {
 pub struct BagRecognition {
     pub reserve: u64,
     pub cash: u64,
+    /// The character portrait from the bag window as a PNG data URL, when cropped.
+    #[serde(default)]
+    pub avatar: Option<String>,
     pub warnings: Vec<String>,
 }
 
