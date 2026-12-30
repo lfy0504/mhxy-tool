@@ -8,6 +8,7 @@ export type SkillLevel = {
 export type Character = {
   id: string;
   name: string;
+  nameManuallyEdited: boolean;
   sect: string;
   level: number;
   upgradeExp: number;

@@ -25,6 +25,9 @@ export function EditCharacterDialog({
 }) {
   useEscape(onClose);
   const [name, setName] = useState(character.name);
+  const [nameManuallyEdited, setNameManuallyEdited] = useState(
+    character.nameManuallyEdited,
+  );
   const [sect, setSect] = useState(() => normalizeSectName(character.sect));
   const [level, setLevel] = useState(String(character.level));
   const [upgradeExp, setUpgradeExp] = useState(String(character.upgradeExp));
@@ -76,6 +79,7 @@ export function EditCharacterDialog({
     onSave({
       ...character,
       name: trimmedName,
+      nameManuallyEdited,
       sect: trimmedSect,
       level: parsedLevel,
       upgradeExp: parsedUpgradeExp,
@@ -114,7 +118,10 @@ export function EditCharacterDialog({
                 autoFocus
                 value={name}
                 maxLength={24}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setNameManuallyEdited(true);
+                }}
               />
             </label>
             <label className="form-field">
@@ -141,6 +148,17 @@ export function EditCharacterDialog({
               </div>
             </label>
           </div>
+          <label
+            className="name-lock-toggle"
+            title="勾选后，识别人物状态截图时不会用 OCR 结果覆盖角色名。手动修改名称会自动勾选，取消勾选可允许 OCR 更新角色名。"
+          >
+            <input
+              type="checkbox"
+              checked={nameManuallyEdited}
+              onChange={(event) => setNameManuallyEdited(event.target.checked)}
+            />
+            <span>锁定手动角色名，不让截图识别覆盖</span>
+          </label>
           <div className="form-grid three-columns">
             <label className="form-field">
               <span>当前等级</span>

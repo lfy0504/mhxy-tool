@@ -3579,6 +3579,32 @@ button:disabled {
   background: #fff8eb;
 }
 
+.name-lock-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: -3px 0 10px;
+  color: #6c7b76;
+  cursor: pointer;
+  font-size: 9.5px;
+  line-height: 1.5;
+  user-select: none;
+}
+
+.name-lock-toggle input {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  accent-color: #2b7968;
+  cursor: pointer;
+}
+
+.name-lock-toggle:hover {
+  color: #2d514b;
+}
+
 .input-with-suffix {
   position: relative;
 }

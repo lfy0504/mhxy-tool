@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::game_data::{AUTO_SKILL_CAP, SKILL_SLOT_COUNT};
 use crate::skills::SkillTier;
 
-pub const DATA_VERSION: u32 = 1;
+pub const DATA_VERSION: u32 = 2;
 pub const AVATAR_DATA_URL_PREFIX: &str = "data:image/png;base64,";
 /// Roughly 180 KB of PNG bytes; the cropped 115×115 portrait is far smaller.
 pub const MAX_AVATAR_DATA_URL_LEN: usize = 240_000;
@@ -28,6 +28,9 @@ pub enum SkillTargetMode {
 pub struct Character {
     pub id: String,
     pub name: String,
+    /// True after the user edits the name by hand. Character screenshot OCR must then keep it.
+    #[serde(default)]
+    pub name_manually_edited: bool,
     pub sect: String,
     pub level: u32,
     /// Experience required to advance from the current level (the "升级经验" field).
@@ -60,6 +63,7 @@ impl Character {
         Self {
             id: uuid::Uuid::new_v4().to_string(),
             name: "新角色".into(),
+            name_manually_edited: false,
             sect: "待识别".into(),
             level: 1,
             upgrade_exp: 110,
@@ -84,6 +88,7 @@ impl Character {
         Self {
             id: uuid::Uuid::new_v4().to_string(),
             name: "天天开心く".into(),
+            name_manually_edited: false,
             sect: "凌波城".into(),
             level: 55,
             upgrade_exp: 844_972,

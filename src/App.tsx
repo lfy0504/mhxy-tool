@@ -279,8 +279,11 @@ export default function App() {
 
       const next: Character = { ...fresh, updatedAt: Date.now() };
       let detail = "";
+      const keptManualName = result.kind === "character" && fresh.nameManuallyEdited;
       if (result.kind === "character") {
-        next.name = result.name;
+        if (!keptManualName) {
+          next.name = result.name;
+        }
         next.sect = result.sect;
         next.level = result.level;
         next.upgradeExp = result.upgradeExp;
@@ -288,7 +291,9 @@ export default function App() {
         if (next.targetLevel < result.level) {
           next.targetLevel = defaultTargetLevel(result.level);
         }
-        detail = `${result.name} · Lv.${result.level} · ${result.currentExp.toLocaleString("zh-CN")} 经验`;
+        detail = `${next.name} · Lv.${result.level} · ${result.currentExp.toLocaleString("zh-CN")} 经验${
+          keptManualName ? " · 角色名保留手动设置" : ""
+        }`;
       } else if (result.kind === "skills") {
         const levels = new Map(result.levels.map((skill) => [skill.slot, skill.level]));
         next.skills = next.skills.map((skill) => ({
@@ -318,8 +323,16 @@ export default function App() {
         detail,
       };
       setOcrStatus((previous) => ({ ...previous, [result.kind]: status }));
-      if (result.warnings.length > 0) {
-        showToast(`已填入识别结果。提醒：${result.warnings.join("；")}`, "info");
+      const warnings = keptManualName
+        ? result.warnings.filter((warning) => !warning.includes("角色名"))
+        : result.warnings;
+      if (warnings.length > 0) {
+        showToast(
+          `已填入识别结果。提醒：${warnings.join("；")}${keptManualName ? " 角色名已保留手动设置。" : ""}`,
+          "info",
+        );
+      } else if (keptManualName) {
+        showToast("截图识别完成，角色名已保留手动设置。", "success");
       } else {
         showToast("截图识别完成，字段已填入当前角色。", "success");
       }

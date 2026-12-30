@@ -21,6 +21,17 @@ impl PersistentStore {
         let data = match fs::read_to_string(&path) {
             Ok(text) => match serde_json::from_str::<AppData>(&text) {
                 Ok(mut parsed) => {
+                    if parsed.version < DATA_VERSION {
+                        // Before name locks existed we cannot know which stored names came from
+                        // manual edits or from an early OCR pass. Preserve every existing name
+                        // during migration; a newly created blank character stays OCR-managed.
+                        for character in &mut parsed.characters {
+                            let name = character.name.trim();
+                            if !name.is_empty() && name != "新角色" {
+                                character.name_manually_edited = true;
+                            }
+                        }
+                    }
                     parsed.version = DATA_VERSION;
                     if let Some(selected) = parsed.selected_id.as_deref() {
                         if !parsed
@@ -273,5 +284,67 @@ mod tests {
             .find(|character| character.id == second_id)
             .unwrap();
         assert_eq!(untouched.name, "天天开心く");
+    }
+
+    #[test]
+    fn legacy_names_are_preserved_after_the_manual_name_lock_migration() {
+        let store = temp_store("manual-name-migration");
+        let path = store.path().to_path_buf();
+        drop(store);
+
+        let mut named = Character::demo(1);
+        named.name = "手改过的角色".into();
+        let blank = Character::new(2);
+        let legacy = AppData {
+            version: 1,
+            selected_id: Some(named.id.clone()),
+            characters: vec![named, blank],
+            ..Default::default()
+        };
+
+        // A v1 file predates the flag, so neither character has the field at all.
+        let mut json = serde_json::to_value(&legacy).unwrap();
+        for character in json["characters"].as_array_mut().unwrap() {
+            character
+                .as_object_mut()
+                .unwrap()
+                .remove("nameManuallyEdited");
+        }
+        fs::write(&path, serde_json::to_string(&json).unwrap()).unwrap();
+
+        let loaded = PersistentStore::load(path).unwrap().snapshot().unwrap();
+        assert_eq!(loaded.version, DATA_VERSION);
+        assert_eq!(loaded.characters.len(), 2);
+        assert_eq!(loaded.characters[0].name, "手改过的角色");
+        assert!(loaded.characters[0].name_manually_edited);
+        // The placeholder name is not a real manual name, so OCR may still fill it.
+        assert_eq!(loaded.characters[1].name, "新角色");
+        assert!(!loaded.characters[1].name_manually_edited);
+    }
+
+    #[test]
+    fn manual_name_lock_survives_save_and_reload() {
+        let store = temp_store("manual-name-roundtrip");
+        let added = store.add_demo_character().unwrap();
+        let id = added.selected_id.unwrap();
+        let mut edited = added.characters.into_iter().next().unwrap();
+        assert!(!edited.name_manually_edited);
+
+        edited.name = "我自己取的名字".into();
+        edited.name_manually_edited = true;
+        let saved = store.save_character(edited).unwrap();
+        assert!(saved.characters[0].name_manually_edited);
+        assert_eq!(saved.characters[0].name, "我自己取的名字");
+        let path = store.path().to_path_buf();
+        drop(store);
+
+        let loaded = PersistentStore::load(path).unwrap().snapshot().unwrap();
+        let character = loaded
+            .characters
+            .iter()
+            .find(|character| character.id == id)
+            .unwrap();
+        assert!(character.name_manually_edited);
+        assert_eq!(character.name, "我自己取的名字");
     }
 }
