@@ -537,10 +537,10 @@ function SkillsPanel({
               }))
             }
             aria-pressed={isAuto}
-            title="跟随人物等级：技能目标 = 目标等级 + 10，封顶 150"
+            title="最高目标：技能目标 = 人物目标等级 + 10，封顶 150；点此清空单独目标"
           >
             <RefreshCw size={12} />
-            跟随等级
+            最高目标
           </button>
           <button
             type="button"
@@ -548,12 +548,12 @@ function SkillsPanel({
             onClick={applyStarterPlan}
             title={
               starterGateLevel !== null
-                ? `初始方案：保留当前人物目标 ${active.targetLevel} 级；只补足至少 5 项技能达到 ${starterGateLevel} 级升级门槛，已达标技能保持当前等级，不再拉满主技能和核心技能，之后可手动调整。`
-                : `初始方案：保留当前人物目标 ${active.targetLevel} 级；当前等级段无需技能升级门槛，所有技能目标恢复为当前等级，之后可手动调整。`
+                ? `最低要求：保留当前人物目标 ${active.targetLevel} 级；只补足至少 5 项技能达到 ${starterGateLevel} 级升级门槛，已达标技能保持当前等级，不再拉满主技能和核心技能，之后可手动调整。`
+                : `最低要求：保留当前人物目标 ${active.targetLevel} 级；当前等级段无需技能升级门槛，所有技能目标恢复为当前等级，之后可手动调整。`
             }
           >
             <Sparkles size={12} />
-            初始方案
+            最低要求
           </button>
         </div>
       </div>
