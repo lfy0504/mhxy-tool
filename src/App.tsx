@@ -341,12 +341,6 @@ export default function App() {
           multiple: false,
           directory: false,
           title: "选择游戏窗口截图",
-          filters: [
-            {
-              name: "截图图片",
-              extensions: ["png", "jpg", "jpeg", "bmp", "webp"],
-            },
-          ],
         });
         if (!selected) {
           setOcrStatus((previous) => ({

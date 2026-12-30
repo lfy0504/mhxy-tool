@@ -69,9 +69,15 @@ mod platform {
     }
 
     fn load_normalized(path: &str, reference: (u32, u32)) -> Result<RgbImage, String> {
-        let source = image::open(path).map_err(|error| {
-            format!("无法读取这张图片（请使用 PNG、JPG、BMP 或 WebP）：{error}")
-        })?;
+        // Select the decoder from the file signature instead of its extension. Files received
+        // via chat/download may have no extension, and a renamed JPG/PNG can still be decoded.
+        let source = image::ImageReader::open(path)
+            .and_then(|reader| reader.with_guessed_format())
+            .map_err(|error| format!("无法打开这张图片：{error}"))?
+            .decode()
+            .map_err(|error| {
+                format!("无法读取这张图片（请使用 PNG、JPG、BMP 或 WebP）：{error}")
+            })?;
         let rgb = source.to_rgb8();
         let (width, height) = rgb.dimensions();
         if width == 0 || height == 0 {
@@ -295,10 +301,10 @@ mod platform {
 
         let raw_name = compact_text(&ocr_lines(
             engine,
-            // Crop the capsule tightly and keep a little extra contrast: a 3× pass over the
-            // wider box merged 「如意」 into 「怠」 on 251×449 captures, while this 2× crop
-            // separates both 「天天开心」 and 「月月如意」.
-            &crop_scaled(&image, (132, 20, 250, 58), 2, 1.6, None),
+            // Crop the capsule tightly. A 3× pass with extra contrast separates all five
+            // name glyphs on the 251×449 and 264×460 captures; the older 2×/1.6 pass
+            // dropped 「如」 on the 264×460 image and turned it into 「月月意」.
+            &crop_scaled(&image, (132, 20, 250, 58), 3, 2.0, None),
         )?);
         let mut warnings = Vec::new();
         let mut name_chars: Vec<char> = raw_name.chars().collect();
@@ -781,6 +787,53 @@ mod platform {
                 "{:?}",
                 character.warnings
             );
+        }
+
+        #[test]
+        fn recognizes_264x460_capture_without_dropping_the_ru_glyph() {
+            let engine = match create_engine() {
+                Ok(engine) => engine,
+                Err(error) => {
+                    eprintln!("Skipping Windows OCR fixture test: {error}");
+                    return;
+                }
+            };
+
+            // The wider 264×460 capture used to return 「月月意く」 with the 2×/1.6 name pass.
+            let character =
+                recognize_character(&fixture("character_264x460.png"), &engine).unwrap();
+            assert_eq!(character.name, "月月如意く");
+            assert_eq!(character.sect, "化生寺");
+            assert_eq!(character.level, 65);
+            assert_eq!(character.upgrade_exp, 1_382_356);
+            assert_eq!(character.current_exp, 5_567_429);
+            assert!(
+                character.warnings.iter().all(|w| w.contains("「く」")),
+                "{:?}",
+                character.warnings
+            );
+        }
+
+        #[test]
+        fn loads_images_by_content_when_extension_is_missing_or_wrong() {
+            let bytes = fs::read(fixture("character.png")).unwrap();
+            let base = std::env::temp_dir().join(format!(
+                "mhxy-extensionless-test-{}-{}",
+                std::process::id(),
+                now_millis()
+            ));
+            let no_extension = base.clone();
+            let wrong_extension = base.with_extension("jpg");
+            fs::write(&no_extension, &bytes).unwrap();
+            fs::write(&wrong_extension, &bytes).unwrap();
+
+            for path in [&no_extension, &wrong_extension] {
+                let image = load_normalized(path.to_str().unwrap(), CHAR_SIZE).unwrap();
+                assert_eq!(image.dimensions(), CHAR_SIZE, "{}", path.display());
+            }
+
+            let _ = fs::remove_file(no_extension);
+            let _ = fs::remove_file(wrong_extension);
         }
 
         #[test]
