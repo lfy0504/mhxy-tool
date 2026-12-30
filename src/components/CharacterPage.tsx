@@ -33,7 +33,6 @@ import {
 } from "../lib/format";
 import {
   getSkillCatalog,
-  isStarterCoreSkill,
   skillIcons,
   skillTierLabels,
 } from "../skillCatalog";
@@ -440,7 +439,6 @@ function SkillsPanel({
     () => new Map(plan?.skills.map((skill) => [skill.slot, skill]) ?? []),
     [plan],
   );
-  const starterSkillTarget = Math.min(150, active.targetLevel + 10);
   const starterGateLevel = skillGateRequiredLevel(active.level, active.targetLevel);
 
   const updateSkill = (slot: number, level: number) => {
@@ -478,31 +476,43 @@ function SkillsPanel({
   };
 
   const applyStarterPlan = () => {
-    const upgradeSlots = new Set(
-      skillCatalog.filter(isStarterCoreSkill).map((skill) => skill.slot),
-    );
     onUpdate((character) => {
-      const nextSkillTarget = Math.min(150, character.targetLevel + 10);
-      const nextTargets = Array.from({ length: 7 }, (_, index) => {
-        const slot = index + 1;
-        const currentLevel = character.skills.find((skill) => skill.slot === slot)?.level ?? 0;
-        return upgradeSlots.has(slot) ? Math.max(currentLevel, nextSkillTarget) : currentLevel;
-      });
+      const currentLevels = Array.from({ length: 7 }, (_, index) =>
+        character.skills.find((skill) => skill.slot === index + 1)?.level ?? 0,
+      );
+      const nextTargets = [...currentLevels];
       const gateLevel = skillGateRequiredLevel(character.level, character.targetLevel);
       if (gateLevel !== null) {
-        let qualified = nextTargets.filter((target) => target >= gateLevel).length;
+        const highestCurrent = Math.max(...currentLevels);
+        const mainIndex = skillCatalog.findIndex((skill) => skill.isMain);
+        const mainLimit = () =>
+          mainIndex >= 0 ? Math.max(nextTargets[mainIndex], highestCurrent) : 180;
+        const effectiveTarget = (slot: number, isMain: boolean) => {
+          const index = slot - 1;
+          const current = currentLevels[index] ?? 0;
+          const requested = nextTargets[index] ?? 0;
+          if (isMain) return Math.max(current, requested, highestCurrent);
+          return Math.max(current, Math.min(requested, mainLimit()));
+        };
+        const qualified = () =>
+          skillCatalog.filter((skill) => effectiveTarget(skill.slot, skill.isMain) >= gateLevel)
+            .length;
+
+        // Keep skills already at or above the gate and raise only the minimum number of
+        // missing skills in guide order (main skill first, so the cap never hides a pass).
         for (const meta of skillCatalog) {
-          if (qualified >= SKILL_GATE_REQUIRED_COUNT) break;
-          const index = meta.slot - 1;
-          if (nextTargets[index] >= gateLevel) continue;
-          nextTargets[index] = gateLevel;
-          qualified += 1;
+          if (qualified() >= SKILL_GATE_REQUIRED_COUNT) break;
+          if (effectiveTarget(meta.slot, meta.isMain) >= gateLevel) continue;
+          nextTargets[meta.slot - 1] = Math.max(
+            currentLevels[meta.slot - 1] ?? 0,
+            gateLevel,
+          );
         }
       }
       return {
         ...character,
         targetSkillMode: "custom",
-        customSkillTarget: nextSkillTarget,
+        customSkillTarget: gateLevel ?? 0,
         skillTargets: nextTargets,
       };
     });
@@ -536,11 +546,11 @@ function SkillsPanel({
             type="button"
             className="skills-starter-button"
             onClick={applyStarterPlan}
-            title={`初始方案：按当前人物目标 ${active.targetLevel} 级计算；只把主技能和核心技能的目标设为 ${starterSkillTarget} 级${
+            title={
               starterGateLevel !== null
-                ? `；为保证至少 5 项技能达到 ${starterGateLevel} 级升级门槛，会按攻略顺序补足其余技能`
-                : ""
-            }`}
+                ? `初始方案：保留当前人物目标 ${active.targetLevel} 级；只补足至少 5 项技能达到 ${starterGateLevel} 级升级门槛，已达标技能保持当前等级，不再拉满主技能和核心技能，之后可手动调整。`
+                : `初始方案：保留当前人物目标 ${active.targetLevel} 级；当前等级段无需技能升级门槛，所有技能目标恢复为当前等级，之后可手动调整。`
+            }
           >
             <Sparkles size={12} />
             初始方案

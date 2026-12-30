@@ -204,12 +204,12 @@ pub struct SkillPlan {
     pub reserve_needed: u64,
 }
 
-/// The character-level gate inside the 20–120 window: at least five sect skills
+/// The character-level gate inside the 30–120 window: at least five sect skills
 /// must reach a required level before the character can cross the next level-up.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillGate {
-    /// Highest constrained character level in this plan (capped at 120).
+    /// Highest level whose arrival is covered by this gate (capped at 121).
     pub through_level: u32,
     pub required_level: u32,
     pub required_count: u32,

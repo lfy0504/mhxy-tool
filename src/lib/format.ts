@@ -40,14 +40,14 @@ export function skillTargetFor(character: CharacterForTarget): number {
 export const SKILL_GATE_REQUIRED_COUNT = 5;
 
 /**
- * Before each level-up at character level L (20–120), at least five sect skills must
- * reach L - floor(L / 5) - 10. Reaching level 20 has no gate yet; the first checked
- * step is 20 → 21. This mirrors the Rust calculator: the requirement is evaluated at
- * the last constrained pre-upgrade level.
+ * Before each level-up at character level L (30–120), at least five sect skills must
+ * reach L - floor(L / 5) - 10. The first checked step is 30 → 31; level 121 and above
+ * no longer introduce a new gate. This mirrors the Rust calculator: the requirement
+ * is evaluated at the last constrained pre-upgrade level.
  */
 export function skillGateRequiredLevel(currentLevel: number, targetLevel: number): number | null {
-  if (currentLevel >= 120 || targetLevel <= currentLevel || targetLevel <= 20) return null;
-  const firstPreUpgradeLevel = Math.max(currentLevel, 20);
+  if (targetLevel <= currentLevel) return null;
+  const firstPreUpgradeLevel = Math.max(currentLevel, 30);
   const lastPreUpgradeLevel = Math.min(targetLevel - 1, 120);
   if (firstPreUpgradeLevel > lastPreUpgradeLevel) return null;
   return lastPreUpgradeLevel - Math.floor(lastPreUpgradeLevel / 5) - 10;

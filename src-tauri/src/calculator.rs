@@ -7,18 +7,18 @@ use crate::skills::{definitions_for_sect, SkillTier};
 
 pub const SKILL_GATE_REQUIRED_COUNT: u32 = 5;
 
-/// Skill level needed before the next level-up while the character is in the 20–120 window.
+/// Skill level needed before the next level-up while the character is in the 30–120 window.
 ///
 /// The game applies the requirement at each pre-upgrade character level `L`:
 /// `required = L - floor(L / 5) - 10`. The requirement is non-decreasing, so a plan needs
 /// the threshold at the last constrained pre-upgrade level. Examples for reaching a target:
-/// 50→30, 69→45, 89→61, 109→77, 120→86, 121→86. Reaching 20 has no gate yet;
-/// entering 21 is the first checked step.
+/// 50→30, 69→45, 89→61, 109→77, 120→86, 121→86. The first checked step is 30 → 31;
+/// levels below 30 and above 120 introduce no new requirement.
 pub fn skill_gate_required_level(current_level: u32, target_level: u32) -> Option<u32> {
-    if current_level >= 120 || target_level <= current_level || target_level <= 20 {
+    if target_level <= current_level {
         return None;
     }
-    let first_pre_upgrade_level = current_level.max(20);
+    let first_pre_upgrade_level = current_level.max(30);
     let last_pre_upgrade_level = target_level.saturating_sub(1).min(120);
     (first_pre_upgrade_level <= last_pre_upgrade_level)
         .then_some(last_pre_upgrade_level - last_pre_upgrade_level / 5 - 10)
@@ -175,7 +175,7 @@ pub fn calculate_plan(character: &Character) -> Result<UpgradePlan, String> {
                 .filter(|skill| skill.effective_target >= required_level)
                 .count() as u32;
             SkillGate {
-                through_level: character.target_level.min(120),
+                through_level: character.target_level.min(121),
                 required_level,
                 required_count: SKILL_GATE_REQUIRED_COUNT,
                 qualified_count,
@@ -552,18 +552,25 @@ mod tests {
     #[test]
     fn skill_gate_uses_the_last_constrained_pre_upgrade_level() {
         let cases = [
+            (10, 21, None),
+            (10, 30, None),
+            (10, 31, Some(14)),
+            (29, 30, None),
+            (29, 31, Some(14)),
+            (30, 31, Some(14)),
             (10, 50, Some(30)),
             (10, 69, Some(45)),
             (10, 89, Some(61)),
             (10, 109, Some(77)),
             (10, 120, Some(86)),
             (10, 121, Some(86)),
+            (119, 120, Some(86)),
+            (120, 121, Some(86)),
+            (120, 130, Some(86)),
             (20, 50, Some(30)),
             (55, 70, Some(46)),
             (10, 19, None),
             (10, 20, None),
-            (10, 21, Some(6)),
-            (120, 130, None),
             (121, 130, None),
         ];
         for (current_level, target_level, expected) in cases {
@@ -602,12 +609,23 @@ mod tests {
     }
 
     #[test]
-    fn skill_gate_is_absent_for_targets_below_twenty() {
+    fn skill_gate_is_absent_below_thirty() {
         let mut character = sample();
         character.level = 10;
-        character.target_level = 19;
+        character.target_level = 30;
         let plan = calculate_plan(&character).unwrap();
         assert!(plan.skill_gate.is_none());
+    }
+
+    #[test]
+    fn skill_gate_still_applies_to_the_step_from_120_to_121() {
+        let mut character = sample();
+        character.level = 120;
+        character.target_level = 130;
+        let plan = calculate_plan(&character).unwrap();
+        let gate = plan.skill_gate.expect("120 → 121 仍需要技能门槛");
+        assert_eq!(gate.required_level, 86);
+        assert_eq!(gate.through_level, 121);
     }
 
     #[test]
